@@ -8,9 +8,10 @@
 //! @module deploy
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-30T20:52:00Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-30T20:52:00Z | by Eng.Adel Agent | Added optional sync flag to get_project_status and only pass --env-file for stacks with env content
 //!   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added project/env/stack CRUD, streaming compose deploy runner, service controls, status and logs commands
 
@@ -1277,7 +1278,7 @@ async fn run_stack_command(
     }
 }
 
-/// Stops a compose stack that was discovered on the host rather than created by DeplyDev.
+/// Stops a compose stack that was discovered on the host rather than created by DeployDev.
 ///
 /// @param {AppState} state - Shared application state.
 /// @param {string} host_id - Host identifier.

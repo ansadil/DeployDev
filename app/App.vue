@@ -11,10 +11,11 @@
  * @module App
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T01:28:52Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
- *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded shell mark with the custom DeplyDev app icon on the boot splash and sidebar
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
+ *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded shell mark with the custom DeployDev app icon on the boot splash and sidebar
  *   - 2026-12-31T01:17:04Z | by AI Agent | Loaded and applied general settings before the app lock gate so accent and polling preferences take effect on the lock screen and after restart
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock gating so the lock screen precedes data loading on startup, manual Lock app button in the sidebar and workspace reset when locking
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded host availability polling against overlapping cycles when a probe outlasts the poll interval
@@ -335,7 +336,7 @@ onBeforeUnmount(() => stopPolling())
       <div class="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-400/25 bg-rose-400/10 text-rose-300">
         <MdiIcon :path="mdiAlertCircle" :size="24" />
       </div>
-      <h1 class="mt-4 text-xl font-extrabold tracking-tight text-white">Could not start DeplyDev</h1>
+      <h1 class="mt-4 text-xl font-extrabold tracking-tight text-white">Could not start DeployDev</h1>
       <p class="mt-2 break-words text-sm leading-relaxed text-slate-400">{{ bootError }}</p>
       <button class="btn btn-primary mt-5" type="button" @click="initLock">
         <MdiIcon :path="mdiRefresh" :size="16" />
@@ -349,11 +350,11 @@ onBeforeUnmount(() => stopPolling())
     <section class="glass fade-up flex w-full max-w-[360px] flex-col items-center p-7 text-center">
       <img
         :src="brandIcon"
-        alt="DeplyDev"
+        alt="DeployDev"
         class="h-14 w-14 flex-none rounded-2xl"
         style="box-shadow: 0 12px 30px -10px var(--accent)"
       />
-      <p class="mt-4 text-base font-extrabold tracking-tight text-white">Starting DeplyDev</p>
+      <p class="mt-4 text-base font-extrabold tracking-tight text-white">Starting DeployDev</p>
       <p class="mt-1 text-xs text-slate-400">Checking app lock and preparing your workspace…</p>
       <MdiIcon :path="mdiLoading" :size="20" class="spin accent-text mt-5" />
     </section>
@@ -383,12 +384,12 @@ onBeforeUnmount(() => stopPolling())
         <div class="flex items-center gap-3 px-1 pt-1">
           <img
             :src="brandIcon"
-            alt="DeplyDev"
+            alt="DeployDev"
             class="h-11 w-11 flex-none rounded-2xl"
             style="box-shadow: 0 12px 30px -10px var(--accent)"
           />
           <div class="min-w-0">
-            <p class="truncate text-[15px] font-extrabold tracking-tight text-white">DeplyDev</p>
+            <p class="truncate text-[15px] font-extrabold tracking-tight text-white">DeployDev</p>
             <p class="truncate text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500">
               Deploy workspace
             </p>
@@ -459,7 +460,7 @@ onBeforeUnmount(() => stopPolling())
             </p>
           </div>
           <p class="px-1 text-center text-[10px] font-medium tracking-wide text-slate-600">
-            DeplyDev v1.0 · Eng.Adel
+            DeployDev v1.0 · Eng.Adel
           </p>
         </div>
       </div>

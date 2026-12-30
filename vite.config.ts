@@ -1,5 +1,5 @@
 /**
- * @file Vite configuration for the DeplyDev frontend.
+ * @file Vite configuration for the DeployDev frontend.
  *
  * Uses the `app/` folder as Vite root so every frontend module lives under the
  * JSDoc rule's `app/**` scope. Tailwind CSS is compiled locally through the
@@ -8,9 +8,10 @@
  * @module vite.config
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:00:00Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Created Vite config with local Tailwind v4 build and Tauri dev server settings
  */
 import { defineConfig } from 'vite'

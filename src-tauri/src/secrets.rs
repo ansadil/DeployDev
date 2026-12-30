@@ -8,9 +8,10 @@
 //! @module secrets
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-30T10:00:00Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added AES-256-GCM secret vault backed by OS keyring with fallback key file
 
 use crate::error::AppError;
@@ -23,7 +24,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const KEYRING_SERVICE: &str = "com.deplydev.app";
+const KEYRING_SERVICE: &str = "com.deploydev.app";
 const KEYRING_USER: &str = "master-key";
 
 /// Thread-safe encrypted credential store persisted as a JSON map.

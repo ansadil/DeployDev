@@ -7,9 +7,10 @@
  * @module stores/app
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T01:03:26Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state, unlock gating, sensitive data clearing on lock and password management actions
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Deduplicated in-flight host summary probes per host so slow SSH hosts are not probed concurrently
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added global app store with settings, host summaries, projects and recent deployments
@@ -21,7 +22,7 @@ import type { AppLockState, AppSettings, DeploymentSummary, Host, HostSummary, P
 
 /** Default settings used before the backend responds. */
 const defaultSettings: AppSettings = {
-  baseDir: '~/deplydev',
+  baseDir: '~/deploydev',
   pollInterval: 5000,
   accent: 'cyan',
   logLines: 300,

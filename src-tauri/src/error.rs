@@ -1,4 +1,4 @@
-//! Error types shared across the DeplyDev backend.
+//! Error types shared across the DeployDev backend.
 //!
 //! Wraps database, filesystem, serialization and command failures in one
 //! serializable error so Tauri commands can return readable messages to the UI.
@@ -6,9 +6,10 @@
 //! @module error
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-30T10:00:00Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added unified serializable backend error type
 
 use serde::{Serialize, Serializer};

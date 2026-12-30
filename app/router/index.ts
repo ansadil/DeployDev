@@ -1,5 +1,5 @@
 /**
- * @file Vue Router configuration for the DeplyDev desktop workspace.
+ * @file Vue Router configuration for the DeployDev desktop workspace.
  *
  * Uses hash history for reliable routing inside the Tauri webview and maps
  * every top-level view (dashboard, hosts, projects, settings) plus detail
@@ -9,9 +9,10 @@
  * @module router
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Added tab metadata (title, icon, closable) to static routes
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added hash router with dashboard, host, project and settings routes
  */

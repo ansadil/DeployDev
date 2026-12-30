@@ -10,9 +10,10 @@
  * @module views/SettingsView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T01:03:26Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added the app lock settings card and noted the stored password hash in the local data summary
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created settings view with general, appearance and data safety cards
  */
@@ -36,7 +37,7 @@ const ui = useUiStore()
 
 /** Editable settings draft. */
 const form = reactive<AppSettings>({
-  baseDir: '~/deplydev',
+  baseDir: '~/deploydev',
   pollInterval: 5000,
   accent: 'cyan',
   logLines: 300,
@@ -195,10 +196,10 @@ onBeforeUnmount(() => {
 
         <div>
           <label class="label">Base directory on hosts</label>
-          <input v-model="form.baseDir" class="input mono" placeholder="~/deplydev" />
+          <input v-model="form.baseDir" class="input mono" placeholder="~/deploydev" />
           <p class="field-hint">
-            New projects use <span class="mono">{{ form.baseDir.trim() || '~/deplydev' }}/projects/&lt;slug&gt;</span> and new stacks use
-            <span class="mono">{{ form.baseDir.trim() || '~/deplydev' }}/stacks/&lt;project&gt;</span> by default. Existing items keep their paths.
+            New projects use <span class="mono">{{ form.baseDir.trim() || '~/deploydev' }}/projects/&lt;slug&gt;</span> and new stacks use
+            <span class="mono">{{ form.baseDir.trim() || '~/deploydev' }}/stacks/&lt;project&gt;</span> by default. Existing items keep their paths.
           </p>
         </div>
 
@@ -295,7 +296,7 @@ onBeforeUnmount(() => {
             <p class="text-[12.5px] font-bold text-white">SQLite database</p>
             <p class="mt-1 text-[11.5px] leading-relaxed text-slate-400">
               Hosts, projects, compose YAML, env files, managed stacks, deployments, logs and the hashed app lock password are
-              stored in <span class="mono text-slate-300">deplydev.db</span> inside the app data directory.
+              stored in <span class="mono text-slate-300">deploydev.db</span> inside the app data directory.
             </p>
           </div>
           <div class="glass-inset px-3.5 py-3">

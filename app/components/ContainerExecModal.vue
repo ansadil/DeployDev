@@ -11,9 +11,10 @@
  * @module components/ContainerExecModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T21:23:56Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T21:23:56Z | by Eng.Adel Agent | Created container exec CLI modal with streamed output, history, quick commands, shell selection and cancellation
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue'
@@ -67,7 +68,7 @@ interface ExecEntry {
 }
 
 /** localStorage key for persisted command history. */
-const HISTORY_KEY = 'deplydev.exec.history.v1'
+const HISTORY_KEY = 'deploydev.exec.history.v1'
 
 /** Shell executables accepted by the backend exec command. */
 const SHELLS = ['sh', 'bash', 'ash', 'dash', 'zsh']
@@ -490,7 +491,7 @@ watch(
       <div class="exec-shell" @click="focusInput">
         <div ref="outputEl" class="exec-scroll mono scroll-area">
           <div class="exec-banner">
-            <p class="m-0 font-bold text-slate-100">DeplyDev container exec</p>
+            <p class="m-0 font-bold text-slate-100">DeployDev container exec</p>
             <p class="m-0 mt-0.5 text-slate-400">
               Commands run inside
               <span class="font-semibold text-slate-200">{{ displayName }}</span>

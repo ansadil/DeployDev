@@ -8,9 +8,10 @@
  * @module lib/api
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T01:03:26Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state, enable, change, disable, lock and unlock command wrappers
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added cloneImage wrapper for copying images between hosts
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Added image import/export and tag add/retag/untag command wrappers
@@ -706,7 +707,7 @@ export function stackAction(
 }
 
 /**
- * Stops a compose stack discovered on a host outside DeplyDev.
+ * Stops a compose stack discovered on a host outside DeployDev.
  *
  * @param {string} hostId - Host identifier.
  * @param {string} projectName - Compose project name.

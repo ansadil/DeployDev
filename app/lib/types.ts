@@ -7,9 +7,10 @@
  * @module lib/types
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T01:03:26Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState interface for app lock status and unlock gating
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added CloneImageResult interface for host-to-host image clone responses
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Added grouped DockerImage interface carrying all tags, digest and size for the images panel
@@ -319,13 +320,13 @@ export interface DeployOptions {
 
 /** Managed or discovered compose stack on a host. */
 export interface StackInfo {
-  /** Managed stack id when stored by DeplyDev. */
+  /** Managed stack id when stored by DeployDev. */
   id?: string | null
   /** Display name. */
   name: string
   /** Compose project name. */
   projectName: string
-  /** Whether the stack is managed by DeplyDev. */
+  /** Whether the stack is managed by DeployDev. */
   managed: boolean
   /** Live status text. */
   status: string

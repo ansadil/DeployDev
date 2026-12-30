@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DeplyDev",
+  "productName": "DeployDev",
   "version": "1.0.0",
-  "identifier": "com.deplydev.app",
+  "identifier": "com.deploydev.app",
   "build": {
     "beforeDevCommand": "bun run dev:web",
     "devUrl": "http://127.0.0.1:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "DeplyDev",
+        "title": "DeployDev",
         "width": 1480,
         "height": 920,
         "minWidth": 1080,

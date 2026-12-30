@@ -7,9 +7,10 @@
 //! @module docker
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T00:47:25Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added clone_image command that copies an image between hosts via a temporary tar archive and skips when the image id or any tag already exists on the destination
 //!   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Added image archive import/export, tag add/retag/untag commands and full image ids for grouped tag display
 //!   - 2026-12-30T23:09:00Z | by Eng.Adel Agent | Invalidate pooled SSH sessions when a host is saved or deleted so updated connections are used
@@ -56,7 +57,7 @@ fn temp_archive_path(prefix: &str) -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("/tmp/deplydev-{prefix}-{nanos}.tar")
+    format!("/tmp/deploydev-{prefix}-{nanos}.tar")
 }
 
 /// Builds a unique temporary local tar path for cross-host image cloning.
@@ -69,7 +70,7 @@ fn local_temp_archive_path(prefix: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    std::env::temp_dir().join(format!("deplydev-{prefix}-{nanos}.tar"))
+    std::env::temp_dir().join(format!("deploydev-{prefix}-{nanos}.tar"))
 }
 
 /// Normalizes a Docker image id by removing an optional `sha256:` prefix.

@@ -1,12 +1,12 @@
 [package]
-name = "deplydev"
+name = "deploydev"
 version = "1.0.0"
-description = "DeplyDev desktop deployment manager"
+description = "DeployDev desktop deployment manager"
 authors = ["Eng.Adel"]
 edition = "2021"
 
 [lib]
-name = "deplydev_lib"
+name = "deploydev_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

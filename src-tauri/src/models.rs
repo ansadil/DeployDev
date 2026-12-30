@@ -6,9 +6,10 @@
 //! @module models
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T01:03:26Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState model exposing whether app lock is enabled and currently locked
 //!   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added CloneImageResult model for host-to-host image cloning outcomes
 //!   - 2026-12-30T21:23:56Z | by Eng.Adel Agent | Added ExecOutcome model for container exec results
@@ -409,13 +410,13 @@ pub struct ProjectStatus {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StackInfo {
-    /// Managed stack id when the stack is stored by DeplyDev.
+    /// Managed stack id when the stack is stored by DeployDev.
     pub id: Option<String>,
     /// Display name.
     pub name: String,
     /// Compose project name passed to `-p`.
     pub project_name: String,
-    /// Whether this stack is managed by DeplyDev.
+    /// Whether this stack is managed by DeployDev.
     pub managed: bool,
     /// Live status text from `docker compose ls`.
     pub status: String,
@@ -494,7 +495,7 @@ impl Default for AppSettings {
     /// @returns {AppSettings} Default settings.
     fn default() -> Self {
         Self {
-            base_dir: "~/deplydev".into(),
+            base_dir: "~/deploydev".into(),
             poll_interval: 5000,
             accent: "cyan".into(),
             log_lines: 300,

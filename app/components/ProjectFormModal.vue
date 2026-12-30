@@ -10,9 +10,10 @@
  * @module components/ProjectFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created project create/edit modal with host selection and compose starter editor
  */
 import { computed, reactive, ref, watch } from 'vue'
@@ -160,7 +161,7 @@ async function submit(): Promise<void> {
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label class="label">Working directory on host <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-          <input v-model="form.workDir" class="input mono" placeholder="~/deplydev/projects/<slug>" />
+          <input v-model="form.workDir" class="input mono" placeholder="~/deploydev/projects/<slug>" />
           <p class="field-hint">Blank uses the base directory from Settings plus the project slug.</p>
         </div>
         <div>

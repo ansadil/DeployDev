@@ -1,4 +1,4 @@
-//! DeplyDev Tauri backend entry point and shared application state.
+//! DeployDev Tauri backend entry point and shared application state.
 //!
 //! Initializes the SQLite database and encrypted secret vault in the app data
 //! directory, exposes helpers for loading host runtimes and cancellation
@@ -7,9 +7,10 @@
 //! @module lib
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T01:03:26Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state to AppState and registered app lock commands that start the session locked when a password is configured
 //!   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Registered the clone_image command for host-to-host image cloning
 //!   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Registered image import, export and tag management commands
@@ -94,7 +95,7 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let conn = Connection::open(data_dir.join("deplydev.db"))?;
+            let conn = Connection::open(data_dir.join("deploydev.db"))?;
             db::init_schema(&conn)?;
             let lock_enabled = app_lock::is_lock_enabled(&conn)?;
             let secrets = SecretStore::new(&data_dir);
@@ -168,5 +169,5 @@ pub fn run() {
             app_lock::unlock_app,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running DeplyDev");
+        .expect("error while running DeployDev");
 }

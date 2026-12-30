@@ -13,9 +13,10 @@
  * @module components/hosts/ContainersPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T22:32:46Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded container stats polling against overlap and skipped it while the host summary is offline
  *   - 2026-12-30T21:23:56Z | by Eng.Adel Agent | Added container exec CLI button and wired the exec console modal into the containers panel
  *   - 2026-12-30T21:05:00Z | by Eng.Adel Agent | Merged stacks management into containers panel and grouped containers by compose stack with a standalone group
@@ -108,7 +109,7 @@ interface ContainerGroup {
   title: string
   /** Secondary description line under the title. */
   subtitle: string
-  /** True when the matching stack record is managed by DeplyDev. */
+  /** True when the matching stack record is managed by DeployDev. */
   managed: boolean
   /** Matching stack record from `listStacks`, when available. */
   stack: StackInfo | null
@@ -651,7 +652,7 @@ async function runStackAction(stack: StackInfo, action: string): Promise<void> {
 }
 
 /**
- * Brings down a compose stack that is not managed by DeplyDev (discovered on the host
+ * Brings down a compose stack that is not managed by DeployDev (discovered on the host
  * or detected only through container labels).
  *
  * @param {ContainerGroup} group - Stack group to take down.
@@ -661,7 +662,7 @@ async function stopComposeGroup(group: ContainerGroup): Promise<void> {
   if (!group.project || stackOp.running.value) return
   const ok = await ui.confirm({
     title: `Take down compose stack “${group.title}”?`,
-    message: 'DeplyDev runs docker compose down --remove-orphans for this stack using its reported config file. Named volumes are kept.',
+    message: 'DeployDev runs docker compose down --remove-orphans for this stack using its reported config file. Named volumes are kept.',
     confirmLabel: 'Compose down',
   })
   if (!ok) return
@@ -690,7 +691,7 @@ async function removeStack(stack: StackInfo): Promise<void> {
   if (!stack.id) return
   const ok = await ui.confirm({
     title: `Delete managed stack “${stack.name}”?`,
-    message: 'This removes the saved stack definition from DeplyDev. Running containers on the host are not stopped.',
+    message: 'This removes the saved stack definition from DeployDev. Running containers on the host are not stopped.',
     confirmLabel: 'Delete stack record',
   })
   if (!ok) return

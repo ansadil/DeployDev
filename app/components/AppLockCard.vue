@@ -10,9 +10,10 @@
  * @module components/AppLockCard
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T01:03:26Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Created app lock settings card with enable, change password, lock now and disable flows
  */
 import { computed, ref } from 'vue'
@@ -146,7 +147,7 @@ async function enable(): Promise<void> {
   try {
     await app.enableAppLock(newPassword.value)
     clearForm()
-    ui.toast('App lock enabled. DeplyDev will ask for this password on startup.', 'success')
+    ui.toast('App lock enabled. DeployDev will ask for this password on startup.', 'success')
   } catch (e: unknown) {
     reportFailure(e)
   } finally {
@@ -239,7 +240,7 @@ async function lockNow(): Promise<void> {
       <div class="min-w-0 flex-1">
         <h2 class="text-sm font-bold text-white">App lock</h2>
         <p class="text-[11.5px] text-slate-400">
-          Require your password before DeplyDev opens on this computer.
+          Require your password before DeployDev opens on this computer.
         </p>
       </div>
       <span class="pill" :class="enabled ? 'pill-success' : ''">
@@ -303,7 +304,7 @@ async function lockNow(): Promise<void> {
 
       <p class="field-hint">
         Use 8 to 128 characters. The password is hashed with Argon2 and stored in the local database; the plain password is
-        never saved or shown again. DeplyDev will lock on startup and whenever you choose Lock app.
+        never saved or shown again. DeployDev will lock on startup and whenever you choose Lock app.
       </p>
 
       <div
@@ -333,7 +334,7 @@ async function lockNow(): Promise<void> {
         <div class="min-w-0 flex-1">
           <p class="text-[13px] font-bold text-white">Password protection is active</p>
           <p class="mt-0.5 text-[11.5px] leading-relaxed text-slate-400">
-            DeplyDev starts locked and unloads workspace data until you enter the password.
+            DeployDev starts locked and unloads workspace data until you enter the password.
           </p>
         </div>
         <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="lockNow">
@@ -464,7 +465,7 @@ async function lockNow(): Promise<void> {
           <h3 class="text-[13px] font-bold text-white">Disable app lock</h3>
         </div>
         <p class="text-[12px] leading-relaxed text-slate-400">
-          Disabling removes the stored password. DeplyDev will open without asking for one until app lock is enabled again.
+          Disabling removes the stored password. DeployDev will open without asking for one until app lock is enabled again.
         </p>
 
         <div>

@@ -1,5 +1,5 @@
 /**
- * @file Formatting and row-normalization helpers for the DeplyDev UI.
+ * @file Formatting and row-normalization helpers for the DeployDev UI.
  *
  * Converts Docker CLI rows into stable structures and formats timestamps,
  * durations, byte counts and deployment action labels for display.
@@ -7,9 +7,10 @@
  * @module lib/format
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:00:00Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added formatting helpers and compose ps normalization utilities
  */
 import type { LiveService } from './types'

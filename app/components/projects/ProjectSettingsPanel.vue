@@ -9,9 +9,10 @@
  * @module components/projects/ProjectSettingsPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created project settings panel with metadata form and delete action
  */
 import { computed, reactive, ref, watch } from 'vue'
@@ -115,7 +116,7 @@ async function remove(): Promise<void> {
   const ok = await ui.confirm({
     title: `Delete project “${props.project.name}”?`,
     message:
-      'The project, its env files and deployment history are removed from DeplyDev. Containers on the host are not stopped — run Compose down first if needed.',
+      'The project, its env files and deployment history are removed from DeployDev. Containers on the host are not stopped — run Compose down first if needed.',
     confirmLabel: 'Delete project',
   })
   if (!ok) return

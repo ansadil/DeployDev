@@ -1,4 +1,4 @@
-//! App lock password protection for the DeplyDev desktop application.
+//! App lock password protection for the DeployDev desktop application.
 //!
 //! Stores an Argon2 password hash in the SQLite settings table and keeps the
 //! current session lock state in shared application state. When a password is
@@ -9,9 +9,10 @@
 //! @module app_lock
 //! @author Eng.Adel
 //! @since 2026-12-31
-//! @lastModified 2026-12-31T01:03:26Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added Argon2-backed app lock state, enable, change, disable, lock and unlock commands
 
 use crate::error::AppError;

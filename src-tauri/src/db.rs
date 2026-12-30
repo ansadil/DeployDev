@@ -1,4 +1,4 @@
-//! SQLite persistence layer for DeplyDev.
+//! SQLite persistence layer for DeployDev.
 //!
 //! Owns the schema and all row mapping helpers for hosts, projects, env files,
 //! deployments, managed stacks and application settings. Connection access is
@@ -7,9 +7,10 @@
 //! @module db
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-30T10:00:00Z
+//! @lastModified 2026-12-31T02:00:47Z
 //!
 //! @changelog
+//!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added SQLite schema, repositories and compose YAML service parser
 
 use crate::error::AppError;

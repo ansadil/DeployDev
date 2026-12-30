@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * @file Full-screen app lock gate shown while DeplyDev requires its password.
+ * @file Full-screen app lock gate shown while DeployDev requires its password.
  *
  * Blocks access to the workspace until the correct app password is verified by
  * the backend. Displays a glass card with password visibility toggle, inline
@@ -10,10 +10,11 @@
  * @module components/AppLockScreen
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T01:28:52Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
- *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded lock screen mark with the custom DeplyDev app icon
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
+ *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded lock screen mark with the custom DeployDev app icon
  *   - 2026-12-31T01:19:15Z | by AI Agent | Removed the local Argon2 verification footer note from the lock screen
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Created full-screen app lock unlock gate with password field, visibility toggle and error handling
  */
@@ -122,12 +123,12 @@ async function unlock(): Promise<void> {
       <header class="flex items-center gap-3">
         <img
           :src="brandIcon"
-          alt="DeplyDev"
+          alt="DeployDev"
           class="h-12 w-12 flex-none rounded-2xl"
           style="box-shadow: 0 12px 30px -10px var(--accent)"
         />
         <div class="min-w-0 flex-1">
-          <p class="truncate text-[16px] font-extrabold tracking-tight text-white">DeplyDev</p>
+          <p class="truncate text-[16px] font-extrabold tracking-tight text-white">DeployDev</p>
           <p class="truncate text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500">
             Deploy workspace
           </p>
@@ -142,7 +143,7 @@ async function unlock(): Promise<void> {
         <div class="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-slate-300">
           <MdiIcon :path="mdiLockOpenOutline" :size="24" />
         </div>
-        <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-white">Unlock DeplyDev</h1>
+        <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-white">Unlock DeployDev</h1>
         <p class="mt-1.5 text-sm leading-relaxed text-slate-400">
           Enter your app password to access hosts, projects and settings on this computer.
         </p>

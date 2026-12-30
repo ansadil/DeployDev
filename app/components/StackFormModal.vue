@@ -9,9 +9,10 @@
  * @module components/StackFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2026-12-31T02:00:47Z
  *
  * @changelog
+ *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created managed stack form modal with YAML and env editors
  */
 import { reactive, ref, watch } from 'vue'
@@ -119,7 +120,7 @@ async function submit(): Promise<void> {
         </div>
         <div>
           <label class="label">Working directory on host <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-          <input v-model="form.workDir" class="input mono" placeholder="~/deplydev/stacks/<name>" />
+          <input v-model="form.workDir" class="input mono" placeholder="~/deploydev/stacks/<name>" />
         </div>
         <div>
           <label class="label">Compose file name</label>
