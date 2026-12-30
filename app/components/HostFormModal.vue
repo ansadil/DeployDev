@@ -1,0 +1,357 @@
+<script setup lang="ts">
+/**
+ * @file Modal form for creating and editing Docker host connections.
+ *
+ * Supports local engines and SSH hosts with password or private-key auth.
+ * Secrets are never prefilled: on edit, stored credentials are reused unless a
+ * new value is entered. A connection test probes SSH and Docker, captures the
+ * verified host key fingerprint and offers to trust it on save.
+ *
+ * @module components/HostFormModal
+ * @author Eng.Adel
+ * @since 2026-12-30
+ * @lastModified 2026-12-30T10:20:00Z
+ *
+ * @changelog
+ *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created host connection form modal with SSH auth, key pinning and connection testing
+ */
+import { computed, reactive, ref, watch } from 'vue'
+import {
+  mdiAlertCircle,
+  mdiCheckCircle,
+  mdiDocker,
+  mdiKey,
+  mdiLaptop,
+  mdiLock,
+  mdiServerNetwork,
+  mdiWifi,
+} from '@mdi/js'
+import * as api from '@/lib/api'
+import type { AuthType, Host, HostInput, HostKind, TestResult } from '@/lib/types'
+import { useUiStore } from '@/stores/ui'
+import BaseModal from '@/components/ui/BaseModal.vue'
+import MdiIcon from '@/components/ui/MdiIcon.vue'
+
+const props = withDefaults(defineProps<{ open: boolean; host?: Host | null }>(), { host: null })
+const emit = defineEmits<{ (e: 'close'): void; (e: 'saved', host: Host): void }>()
+
+const ui = useUiStore()
+
+/** Form state synchronized with the target host. */
+const form = reactive({
+  name: '',
+  kind: 'local' as HostKind,
+  dockerHost: '',
+  sshHost: '',
+  sshPort: 22,
+  sshUser: '',
+  authType: 'password' as AuthType,
+  password: '',
+  privateKey: '',
+  passphrase: '',
+  hostFingerprint: '',
+})
+
+/** Whether a connection test or save request is in flight. */
+const testing = ref(false)
+/** Whether a save request is in flight. */
+const saving = ref(false)
+/** Last connection test result. */
+const testResult = ref<TestResult | null>(null)
+
+/** Title reflecting create vs edit mode. */
+const title = computed(() => (props.host ? 'Edit host connection' : 'Add Docker host'))
+
+/**
+ * Resets the form from the host prop when the modal opens.
+ *
+ * @returns {void}
+ */
+function reset(): void {
+  const h = props.host
+  form.name = h?.name ?? ''
+  form.kind = h?.kind ?? 'local'
+  form.dockerHost = h?.dockerHost ?? ''
+  form.sshHost = h?.sshHost ?? ''
+  form.sshPort = h?.sshPort ?? 22
+  form.sshUser = h?.sshUser ?? ''
+  form.authType = h?.authType ?? 'password'
+  form.password = ''
+  form.privateKey = ''
+  form.passphrase = ''
+  form.hostFingerprint = h?.hostFingerprint ?? ''
+  testResult.value = null
+}
+
+watch(
+  () => [props.open, props.host?.id] as const,
+  ([open]) => {
+    if (open) reset()
+  },
+  { immediate: true },
+)
+
+/**
+ * Builds the backend payload from current form state.
+ *
+ * @returns {HostInput} Host input payload.
+ */
+function payload(): HostInput {
+  const base: HostInput = {
+    id: props.host?.id,
+    name: form.name.trim(),
+    kind: form.kind,
+  }
+  if (form.kind === 'local') {
+    base.dockerHost = form.dockerHost.trim() || undefined
+    return base
+  }
+  base.sshHost = form.sshHost.trim()
+  base.sshPort = Number(form.sshPort) || 22
+  base.sshUser = form.sshUser.trim()
+  base.authType = form.authType
+  base.hostFingerprint = form.hostFingerprint.trim() || undefined
+  if (form.authType === 'password') {
+    if (form.password) base.password = form.password
+  } else {
+    if (form.privateKey.trim()) base.privateKey = form.privateKey
+    if (form.passphrase) base.passphrase = form.passphrase
+  }
+  return base
+}
+
+/**
+ * Tests the current connection settings without saving.
+ *
+ * @returns {Promise<void>} Resolves when the test completes.
+ */
+async function runTest(): Promise<void> {
+  if (testing.value) return
+  testing.value = true
+  testResult.value = null
+  try {
+    const result = await api.testHost(payload())
+    testResult.value = result
+    if (result.fingerprint) form.hostFingerprint = result.fingerprint
+  } catch (e: unknown) {
+    testResult.value = {
+      ok: false,
+      message: typeof e === 'string' ? e : e instanceof Error ? e.message : String(e),
+    }
+  } finally {
+    testing.value = false
+  }
+}
+
+/**
+ * Validates and saves the host through the backend.
+ *
+ * @returns {Promise<void>} Resolves after the host is saved.
+ */
+async function submit(): Promise<void> {
+  if (saving.value) return
+  if (!form.name.trim()) {
+    ui.toast('Host name is required', 'error')
+    return
+  }
+  if (form.kind === 'ssh') {
+    if (!form.sshHost.trim() || !form.sshUser.trim()) {
+      ui.toast('SSH host and user are required', 'error')
+      return
+    }
+    if (form.authType === 'password' && !form.password && !props.host?.hasPassword) {
+      ui.toast('Enter the SSH password for this host', 'error')
+      return
+    }
+    if (form.authType === 'key' && !form.privateKey.trim() && !props.host?.hasKey) {
+      ui.toast('Paste the OpenSSH private key for this host', 'error')
+      return
+    }
+  }
+  saving.value = true
+  try {
+    const saved = await api.saveHost(payload())
+    ui.toast(`Host “${saved.name}” saved`, 'success')
+    emit('saved', saved)
+    emit('close')
+  } catch (e: unknown) {
+    ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <BaseModal
+    :open="open"
+    :title="title"
+    :subtitle="host ? 'Credentials stay encrypted in the local vault' : 'Connect a local Docker engine or a remote SSH host'"
+    :icon="mdiServerNetwork"
+    width="max-w-2xl"
+    @close="emit('close')"
+  >
+    <form class="space-y-4" @submit.prevent="submit">
+      <div>
+        <label class="label">Display name</label>
+        <input v-model="form.name" class="input" placeholder="e.g. Production VPS" autofocus />
+      </div>
+
+      <div>
+        <label class="label">Connection type</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            class="glass-soft flex items-center gap-3 px-3.5 py-3 text-left transition"
+            :class="form.kind === 'local' ? 'accent-ring' : 'hover:border-white/15'"
+            type="button"
+            @click="form.kind = 'local'"
+          >
+            <MdiIcon :path="mdiLaptop" :size="22" :class="form.kind === 'local' ? 'accent-text' : 'text-slate-400'" />
+            <span>
+              <span class="block text-sm font-bold text-white">Local engine</span>
+              <span class="block text-[11px] text-slate-400">Docker on this machine</span>
+            </span>
+          </button>
+          <button
+            class="glass-soft flex items-center gap-3 px-3.5 py-3 text-left transition"
+            :class="form.kind === 'ssh' ? 'accent-ring' : 'hover:border-white/15'"
+            type="button"
+            @click="form.kind = 'ssh'"
+          >
+            <MdiIcon :path="mdiDocker" :size="22" :class="form.kind === 'ssh' ? 'accent-text' : 'text-slate-400'" />
+            <span>
+              <span class="block text-sm font-bold text-white">SSH host</span>
+              <span class="block text-[11px] text-slate-400">Remote engine over SSH</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="form.kind === 'local'">
+        <label class="label">Docker endpoint override <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
+        <input v-model="form.dockerHost" class="input mono" placeholder="tcp://192.168.1.50:2375 or leave blank" />
+        <p class="field-hint">Leave blank to use the local Docker socket or CLI default.</p>
+      </div>
+
+      <template v-else>
+        <div class="grid grid-cols-[1fr_110px] gap-3">
+          <div>
+            <label class="label">SSH hostname</label>
+            <input v-model="form.sshHost" class="input mono" placeholder="203.0.113.10 or server.example.com" />
+          </div>
+          <div>
+            <label class="label">Port</label>
+            <input v-model.number="form.sshPort" class="input mono" type="number" min="1" max="65535" />
+          </div>
+        </div>
+        <div>
+          <label class="label">SSH user</label>
+          <input v-model="form.sshUser" class="input mono" placeholder="root, ubuntu, admin…" autocomplete="off" />
+        </div>
+
+        <div>
+          <label class="label">Authentication</label>
+          <div class="flex gap-2">
+            <button
+              class="chip"
+              :class="{ 'chip-active': form.authType === 'password' }"
+              type="button"
+              @click="form.authType = 'password'"
+            >
+              <MdiIcon :path="mdiLock" :size="15" />
+              Password
+            </button>
+            <button
+              class="chip"
+              :class="{ 'chip-active': form.authType === 'key' }"
+              type="button"
+              @click="form.authType = 'key'"
+            >
+              <MdiIcon :path="mdiKey" :size="15" />
+              Private key
+            </button>
+          </div>
+        </div>
+
+        <div v-if="form.authType === 'password'">
+          <label class="label">SSH password</label>
+          <input
+            v-model="form.password"
+            class="input"
+            type="password"
+            autocomplete="new-password"
+            :placeholder="host?.hasPassword ? '•••••••••• (stored — type to replace)' : 'Enter password'"
+          />
+          <p class="field-hint">Encrypted with AES-256-GCM before being written to the app data vault.</p>
+        </div>
+
+        <template v-else>
+          <div>
+            <label class="label">Private key (OpenSSH format)</label>
+            <textarea
+              v-model="form.privateKey"
+              class="textarea mono h-32"
+              spellcheck="false"
+              autocomplete="off"
+              :placeholder="host?.hasKey ? 'A private key is already stored — paste a new one to replace it' : '-----BEGIN OPENSSH PRIVATE KEY-----'"
+            />
+          </div>
+          <div>
+            <label class="label">Key passphrase <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
+            <input
+              v-model="form.passphrase"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="host?.hasKey ? 'Stored passphrase kept unless replaced' : 'Passphrase for the private key'"
+            />
+          </div>
+        </template>
+
+        <div>
+          <label class="label">Trusted host key fingerprint</label>
+          <input
+            v-model="form.hostFingerprint"
+            class="input mono text-xs"
+            placeholder="Learned automatically from a successful connection test"
+          />
+          <p class="field-hint">
+            Pinned on save: future connections to this host are rejected if the server presents a different key.
+          </p>
+        </div>
+      </template>
+
+      <!-- Test result banner -->
+      <div
+        v-if="testResult"
+        class="flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-sm"
+        :class="
+          testResult.ok
+            ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200'
+            : 'border-rose-400/25 bg-rose-400/10 text-rose-200'
+        "
+      >
+        <MdiIcon :path="testResult.ok ? mdiCheckCircle : mdiAlertCircle" :size="19" class="mt-0.5 flex-none" />
+        <div class="min-w-0">
+          <p class="font-semibold">{{ testResult.message }}</p>
+          <p v-if="testResult.fingerprint" class="mono mt-1 break-all text-[11px] opacity-80">
+            SSH fingerprint: {{ testResult.fingerprint }}
+          </p>
+        </div>
+      </div>
+
+      <button type="submit" class="hidden" />
+    </form>
+
+    <template #footer>
+      <button class="btn mr-auto" type="button" :disabled="testing" @click="runTest">
+        <MdiIcon :path="mdiWifi" :size="16" :class="{ spin: testing }" />
+        {{ testing ? 'Testing…' : 'Test connection' }}
+      </button>
+      <button class="btn" type="button" @click="emit('close')">Cancel</button>
+      <button class="btn btn-primary" type="button" :disabled="saving" @click="submit">
+        {{ saving ? 'Saving…' : host ? 'Save changes' : 'Add host' }}
+      </button>
+    </template>
+  </BaseModal>
+</template>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="64" x2="920" y2="972" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0D1D38"/>
+      <stop offset="0.5" stop-color="#081224"/>
+      <stop offset="1" stop-color="#050812"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="64" y1="64" x2="960" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0.48" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.2"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="262" y1="258" x2="772" y2="766" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7DEBFA"/>
+      <stop offset="0.4" stop-color="#22D3EE"/>
+      <stop offset="0.74" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="arrow" x1="512" y1="410" x2="512" y2="622" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(244 198) rotate(47) scale(440)">
+      <stop stop-color="#22D3EE" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(836 862) rotate(-133) scale(460)">
+      <stop stop-color="#8B5CF6" stop-opacity="0.44"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sheen" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(420 120) rotate(82) scale(420 300)">
+      <stop stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="170" y="160" width="720" height="760" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="26" stdDeviation="26" flood-color="#020617" flood-opacity="0.62"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded glass tile -->
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#glowCyan)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#glowViolet)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#sheen)"/>
+  <rect x="28" y="28" width="968" height="968" rx="204" stroke="url(#edge)" stroke-width="8"/>
+
+  <!-- Monogram D with deploy arrow -->
+  <g filter="url(#shadow)">
+    <path
+      fill="url(#mark)"
+      fill-rule="evenodd"
+      d="M262 324C262 287 291 258 328 258H478C652 258 772 368 772 512C772 656 652 766 478 766H328C291 766 262 737 262 700V324ZM374 368V656H470C582 656 660 598 660 512C660 426 582 368 470 368H374Z"
+    />
+    <path
+      fill="url(#arrow)"
+      d="M512 408L612 508Q621 518 607 518H552V604C552 614 544 622 534 622H490C480 622 472 614 472 604V518H417Q403 518 412 508L512 408Z"
+    />
+  </g>
+</svg>

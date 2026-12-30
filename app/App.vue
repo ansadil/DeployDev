@@ -1,0 +1,582 @@
+<script setup lang="ts">
+/**
+ * @file Application shell: sidebar navigation, MDI document tab bar, toasts and confirm dialog.
+ *
+ * Hosts the persistent glass sidebar with primary navigation, the MDI tab strip
+ * driven by the workspace store and router, the animated view outlet, the toast
+ * stack and the global confirmation dialog. Applies general settings before the
+ * app lock gate, boots hosts and projects after unlock and polls host
+ * availability at the configured interval.
+ *
+ * @module App
+ * @author Eng.Adel
+ * @since 2026-12-30
+ * @lastModified 2026-12-31T01:28:52Z
+ *
+ * @changelog
+ *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded shell mark with the custom DeplyDev app icon on the boot splash and sidebar
+ *   - 2026-12-31T01:17:04Z | by AI Agent | Loaded and applied general settings before the app lock gate so accent and polling preferences take effect on the lock screen and after restart
+ *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock gating so the lock screen precedes data loading on startup, manual Lock app button in the sidebar and workspace reset when locking
+ *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded host availability polling against overlapping cycles when a probe outlasts the poll interval
+ *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created app shell with sidebar, MDI tab bar, toasts, confirm dialog and host polling
+ */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  mdiAlertCircle,
+  mdiCheckCircle,
+  mdiClose,
+  mdiCogOutline,
+  mdiInformation,
+  mdiLayersOutline,
+  mdiLoading,
+  mdiLockOutline,
+  mdiPlus,
+  mdiRefresh,
+  mdiServer,
+  mdiViewDashboardOutline,
+} from '@mdi/js'
+import AppLockScreen from '@/components/AppLockScreen.vue'
+import brandIcon from '@/assets/brand-icon.svg'
+import MdiIcon from '@/components/ui/MdiIcon.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
+import { useAppStore } from '@/stores/app'
+import { useUiStore } from '@/stores/ui'
+import { useWorkspaceStore } from '@/stores/workspace'
+
+const route = useRoute()
+const router = useRouter()
+const app = useAppStore()
+const ui = useUiStore()
+const workspace = useWorkspaceStore()
+
+/** Primary sidebar navigation entries. */
+const navItems = [
+  { label: 'Dashboard', to: '/', icon: mdiViewDashboardOutline, match: /^\/$/ },
+  { label: 'Hosts', to: '/hosts', icon: mdiServer, match: /^\/hosts/ },
+  { label: 'Projects', to: '/projects', icon: mdiLayersOutline, match: /^\/projects/ },
+  { label: 'Settings', to: '/settings', icon: mdiCogOutline, match: /^\/settings/ },
+]
+
+/** Summary of online hosts for the sidebar status footer. */
+const onlineCount = computed(() =>
+  app.hosts.filter((h) => app.summaries[h.id]?.online).length,
+)
+
+/** Error shown when the initial lock state probe fails. */
+const bootError = ref('')
+/** Whether a manual lock request is in flight. */
+const locking = ref(false)
+/** Timer handle for the background host availability poller. */
+let pollTimer: number | undefined
+/** True while a poll cycle is still probing hosts. */
+let pollBusy = false
+
+/**
+ * Determines whether a sidebar nav entry is active for the current route.
+ *
+ * @param {RegExp} pattern - Route path matcher.
+ * @returns {boolean} True when the nav entry should be highlighted.
+ */
+function isActive(pattern: RegExp): boolean {
+  return pattern.test(route.path)
+}
+
+/**
+ * Navigates to a top-level section and opens its document tab.
+ *
+ * @param {string} to - Target route path.
+ * @returns {Promise<void>} Resolves after navigation.
+ */
+async function go(to: string): Promise<void> {
+  if (route.path !== to) await router.push(to)
+}
+
+/**
+ * Activates a tab from the MDI strip.
+ *
+ * @param {string} path - Tab path.
+ * @returns {Promise<void>} Resolves after navigation.
+ */
+async function activateTab(path: string): Promise<void> {
+  workspace.setActive(path)
+  if (route.path !== path) await router.push(path)
+}
+
+/**
+ * Closes an MDI tab and navigates away when it was active.
+ *
+ * @param {string} path - Tab path to close.
+ * @returns {Promise<void>} Resolves after the tab closes.
+ */
+async function closeTab(path: string): Promise<void> {
+  await workspace.close(path, router)
+}
+
+/**
+ * Closes a tab and every other closable tab.
+ *
+ * @param {string} path - Tab path to keep.
+ * @returns {Promise<void>} Resolves after navigation.
+ */
+async function isolateTab(path: string): Promise<void> {
+  workspace.closeOthers(path)
+  if (route.path !== path) await router.push(path)
+}
+
+/**
+ * Opens the "new project" flow from the sidebar quick action.
+ *
+ * @returns {void}
+ */
+function openQuickProject(): void {
+  void router.push({ path: '/projects', query: { create: '1' } })
+}
+
+/**
+ * Resolves a toast tone to its icon path.
+ *
+ * @param {string} tone - Toast tone.
+ * @returns {string} Material Design icon path.
+ */
+function toastIcon(tone: string): string {
+  if (tone === 'success') return mdiCheckCircle
+  if (tone === 'error') return mdiAlertCircle
+  return mdiInformation
+}
+
+/**
+ * Resolves a toast tone to its accent text color class.
+ *
+ * @param {string} tone - Toast tone.
+ * @returns {string} Tailwind color class.
+ */
+function toastColor(tone: string): string {
+  if (tone === 'success') return 'text-emerald-400'
+  if (tone === 'error') return 'text-rose-400'
+  return 'text-sky-400'
+}
+
+/**
+ * Synchronizes the workspace tab and title when the route changes.
+ *
+ * @param {string} path - New route path.
+ * @returns {void}
+ */
+function syncRoute(path: string): void {
+  workspace.setActive(path)
+  const name = route.name
+  if ((name === 'host' || name === 'project') && workspace.tabs.some((t) => t.path === path)) {
+    return
+  }
+  const meta = route.meta
+  if (typeof meta.title === 'string' && typeof meta.icon === 'string') {
+    workspace.open({
+      path,
+      title: meta.title,
+      icon: meta.icon as string,
+      closable: meta.closable !== false,
+    })
+  }
+}
+
+/**
+ * Starts the background host availability poller.
+ *
+ * Skips a tick while the previous cycle is still running so a slow or
+ * unreachable SSH host cannot stack up overlapping probe cycles.
+ *
+ * @returns {void}
+ */
+function startPolling(): void {
+  stopPolling()
+  const interval = Math.max(1000, app.settings.pollInterval || 5000)
+  pollTimer = window.setInterval(() => {
+    if (document.visibilityState !== 'visible' || app.hosts.length === 0 || pollBusy) return
+    pollBusy = true
+    void app.refreshSummaries().finally(() => {
+      pollBusy = false
+    })
+  }, interval)
+}
+
+/**
+ * Stops the background host availability poller.
+ *
+ * @returns {void}
+ */
+function stopPolling(): void {
+  if (pollTimer !== undefined) {
+    window.clearInterval(pollTimer)
+    pollTimer = undefined
+  }
+}
+
+watch(
+  () => route.path,
+  (path) => syncRoute(path),
+  { immediate: true },
+)
+
+watch(
+  () => app.settings.pollInterval,
+  () => {
+    if (app.settingsLoaded && !app.locked) startPolling()
+  },
+)
+
+/**
+ * Loads general settings once so appearance and polling preferences apply even
+ * while the lock screen is showing.
+ *
+ * Settings contain no hosts, projects or credentials, so loading them before
+ * unlock is safe and prevents the lock screen from falling back to the default
+ * accent on startup. Failures can be reported only once the workspace is
+ * visible because toasts are not mounted behind the lock screen.
+ *
+ * @param {boolean} notify - Whether to show an error toast on failure.
+ * @returns {Promise<void>} Resolves when settings are loaded or the attempt fails.
+ */
+async function loadSettingsSafe(notify: boolean): Promise<void> {
+  if (app.settingsLoaded) return
+  try {
+    await app.loadSettings()
+  } catch (e: unknown) {
+    if (notify) ui.toast(`Could not load settings: ${String(e)}`, 'error')
+  }
+}
+
+/**
+ * Loads settings and workspace data, syncs tabs and starts background polling.
+ *
+ * Only called once the session is known to be unlocked so sensitive workspace
+ * data is not fetched while the lock screen is active.
+ *
+ * @returns {Promise<void>} Resolves when the initial data load settles.
+ */
+async function bootWorkspace(): Promise<void> {
+  await loadSettingsSafe(true)
+  try {
+    await Promise.all([app.loadHosts(), app.loadProjects(), app.loadRecent()])
+  } catch (e: unknown) {
+    ui.toast(`Startup refresh failed: ${String(e)}`, 'error')
+  }
+  syncRoute(route.path)
+  void app.refreshSummaries()
+  startPolling()
+}
+
+/**
+ * Applies settings, reads the app lock state and boots the workspace only when
+ * unlocked.
+ *
+ * Settings load first so the chosen accent is already applied before the lock
+ * screen becomes visible, while hosts and project data stay gated until unlock.
+ *
+ * @returns {Promise<void>} Resolves after the lock probe and optional boot.
+ */
+async function initLock(): Promise<void> {
+  bootError.value = ''
+  await loadSettingsSafe(false)
+  try {
+    await app.loadLockState()
+  } catch (e: unknown) {
+    bootError.value = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
+    return
+  }
+  if (!app.locked) await bootWorkspace()
+}
+
+/**
+ * Boots the workspace after the lock screen verified the password.
+ *
+ * @returns {Promise<void>} Resolves after the workspace data starts loading.
+ */
+async function onUnlocked(): Promise<void> {
+  await bootWorkspace()
+}
+
+/**
+ * Locks the app from the sidebar quick action.
+ *
+ * @returns {Promise<void>} Resolves after the lock request settles.
+ */
+async function lockNow(): Promise<void> {
+  if (locking.value) return
+  locking.value = true
+  try {
+    await app.lockNow()
+  } catch (e: unknown) {
+    ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+  } finally {
+    locking.value = false
+  }
+}
+
+watch(
+  () => app.locked,
+  (lockedState) => {
+    if (!lockedState) return
+    stopPolling()
+    workspace.reset()
+    if (route.path !== '/') void router.replace('/')
+  },
+)
+
+onMounted(initLock)
+
+onBeforeUnmount(() => stopPolling())
+</script>
+
+<template>
+  <!-- Boot failure -->
+  <div v-if="bootError" class="flex h-full w-full items-center justify-center p-5">
+    <section class="glass fade-up w-full max-w-[430px] p-7">
+      <div class="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-400/25 bg-rose-400/10 text-rose-300">
+        <MdiIcon :path="mdiAlertCircle" :size="24" />
+      </div>
+      <h1 class="mt-4 text-xl font-extrabold tracking-tight text-white">Could not start DeplyDev</h1>
+      <p class="mt-2 break-words text-sm leading-relaxed text-slate-400">{{ bootError }}</p>
+      <button class="btn btn-primary mt-5" type="button" @click="initLock">
+        <MdiIcon :path="mdiRefresh" :size="16" />
+        Retry
+      </button>
+    </section>
+  </div>
+
+  <!-- Lock state probe -->
+  <div v-else-if="!app.lockReady" class="flex h-full w-full items-center justify-center p-5">
+    <section class="glass fade-up flex w-full max-w-[360px] flex-col items-center p-7 text-center">
+      <img
+        :src="brandIcon"
+        alt="DeplyDev"
+        class="h-14 w-14 flex-none rounded-2xl"
+        style="box-shadow: 0 12px 30px -10px var(--accent)"
+      />
+      <p class="mt-4 text-base font-extrabold tracking-tight text-white">Starting DeplyDev</p>
+      <p class="mt-1 text-xs text-slate-400">Checking app lock and preparing your workspace…</p>
+      <MdiIcon :path="mdiLoading" :size="20" class="spin accent-text mt-5" />
+    </section>
+  </div>
+
+  <!-- Lock screen -->
+  <AppLockScreen v-else-if="app.locked" @unlocked="onUnlocked" />
+
+  <div v-else class="relative flex h-full w-full overflow-hidden">
+    <!-- Ambient background orbs -->
+    <div
+      class="orb"
+      style="width: 420px; height: 420px; top: -120px; left: 12%; background: #0ea5e9"
+    />
+    <div
+      class="orb"
+      style="width: 460px; height: 460px; bottom: -160px; right: 4%; background: #8b5cf6; animation-delay: -7s"
+    />
+    <div
+      class="orb"
+      style="width: 320px; height: 320px; top: 38%; left: 46%; background: #14b8a6; animation-delay: -12s; opacity: 0.18"
+    />
+
+    <!-- Sidebar -->
+    <aside class="relative z-10 flex w-[236px] flex-none flex-col gap-4 p-4">
+      <div class="glass flex min-h-0 flex-1 flex-col gap-5 p-4">
+        <div class="flex items-center gap-3 px-1 pt-1">
+          <img
+            :src="brandIcon"
+            alt="DeplyDev"
+            class="h-11 w-11 flex-none rounded-2xl"
+            style="box-shadow: 0 12px 30px -10px var(--accent)"
+          />
+          <div class="min-w-0">
+            <p class="truncate text-[15px] font-extrabold tracking-tight text-white">DeplyDev</p>
+            <p class="truncate text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+              Deploy workspace
+            </p>
+          </div>
+        </div>
+
+        <nav class="flex flex-col gap-1.5">
+          <button
+            v-for="item in navItems"
+            :key="item.to"
+            class="nav-item w-full text-left"
+            :class="{ 'nav-item-active': isActive(item.match) }"
+            type="button"
+            @click="go(item.to)"
+          >
+            <MdiIcon :path="item.icon" :size="20" class="nav-icon text-slate-400" />
+            <span class="flex-1">{{ item.label }}</span>
+            <span
+              v-if="item.to === '/hosts' && app.hosts.length"
+              class="rounded-full bg-white/8 px-2 py-0.5 text-[10.5px] font-bold text-slate-400"
+            >
+              {{ app.hosts.length }}
+            </span>
+            <span
+              v-if="item.to === '/projects' && app.projects.length"
+              class="rounded-full bg-white/8 px-2 py-0.5 text-[10.5px] font-bold text-slate-400"
+            >
+              {{ app.projects.length }}
+            </span>
+          </button>
+        </nav>
+
+        <div class="mx-1 h-px bg-white/[0.07]" />
+
+        <button class="btn btn-primary w-full" type="button" @click="openQuickProject">
+          <MdiIcon :path="mdiPlus" :size="18" />
+          New project
+        </button>
+
+        <div class="mt-auto space-y-2">
+          <button
+            v-if="app.lockState.enabled"
+            class="btn w-full"
+            type="button"
+            :disabled="locking"
+            @click="lockNow"
+          >
+            <MdiIcon
+              :path="locking ? mdiLoading : mdiLockOutline"
+              :size="16"
+              :class="{ spin: locking }"
+            />
+            {{ locking ? 'Locking…' : 'Lock app' }}
+          </button>
+          <div class="glass-inset px-3 py-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-slate-300">
+              <span
+                class="h-2 w-2 rounded-full"
+                :style="{
+                  background: onlineCount > 0 ? '#34d399' : '#64748b',
+                  boxShadow: onlineCount > 0 ? '0 0 10px #34d399' : 'none',
+                }"
+              />
+              {{ onlineCount }} / {{ app.hosts.length }} host{{ app.hosts.length === 1 ? '' : 's' }} online
+            </div>
+            <p class="mt-1 text-[11px] leading-relaxed text-slate-500">
+              Local &amp; SSH Docker engines with encrypted credentials.
+            </p>
+          </div>
+          <p class="px-1 text-center text-[10px] font-medium tracking-wide text-slate-600">
+            DeplyDev v1.0 · Eng.Adel
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main workspace -->
+    <div class="relative z-10 flex min-w-0 flex-1 flex-col gap-3 py-4 pr-4">
+      <!-- MDI tab bar -->
+      <header class="glass flex h-[52px] flex-none items-center gap-2 px-3">
+        <div class="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+          <div
+            v-for="tab in workspace.tabs"
+            :key="tab.path"
+            class="doc-tab group"
+            :class="{ 'doc-tab-active': workspace.activePath === tab.path }"
+            role="tab"
+            :aria-selected="workspace.activePath === tab.path"
+            @click="activateTab(tab.path)"
+            @auxclick.middle="tab.closable && closeTab(tab.path)"
+          >
+            <MdiIcon :path="tab.icon" :size="16" class="doc-tab-icon flex-none text-slate-500" />
+            <span class="truncate">{{ tab.title }}</span>
+            <button
+              v-if="tab.closable"
+              class="flex h-5 w-5 flex-none items-center justify-center rounded-md text-slate-500 transition hover:bg-white/10 hover:text-white"
+              type="button"
+              title="Close tab"
+              @click.stop="closeTab(tab.path)"
+            >
+              <MdiIcon :path="mdiClose" :size="13" />
+            </button>
+          </div>
+        </div>
+        <div class="flex flex-none items-center gap-1">
+          <button
+            v-if="workspace.tabs.length > 1 && route.name !== 'dashboard'"
+            class="btn btn-ghost btn-sm"
+            type="button"
+            title="Close other tabs"
+            @click="isolateTab(route.path)"
+          >
+            Close others
+          </button>
+          <button
+            class="btn btn-ghost btn-icon btn-sm"
+            type="button"
+            title="Refresh data"
+            @click="app.refreshSummaries(); app.loadProjects(); app.loadHosts(); app.loadRecent()"
+          >
+            <MdiIcon :path="mdiRefresh" :size="15" />
+          </button>
+        </div>
+      </header>
+
+      <!-- View outlet -->
+      <main class="scroll-area min-h-0 flex-1 pr-0.5">
+        <router-view v-slot="{ Component, route: current }">
+          <transition name="view" mode="out-in">
+            <component :is="Component" :key="current.path" />
+          </transition>
+        </router-view>
+      </main>
+    </div>
+
+    <!-- Toasts -->
+    <Teleport to="body">
+      <div class="pointer-events-none fixed right-5 top-5 z-[100] flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
+        <TransitionGroup name="view">
+          <div
+            v-for="toast in ui.toasts"
+            :key="toast.id"
+            class="glass pointer-events-auto flex items-start gap-3 px-4 py-3"
+            style="border-radius: 16px"
+          >
+            <MdiIcon
+              :path="toastIcon(toast.tone)"
+              :size="20"
+              class="mt-0.5 flex-none"
+              :class="toastColor(toast.tone)"
+            />
+            <p class="min-w-0 flex-1 break-words text-[13px] leading-snug text-slate-100">
+              {{ toast.message }}
+            </p>
+            <button
+              class="btn btn-ghost btn-icon btn-sm -mr-1 -mt-1"
+              type="button"
+              @click="ui.dismissToast(toast.id)"
+            >
+              <MdiIcon :path="mdiClose" :size="15" />
+            </button>
+          </div>
+        </TransitionGroup>
+      </div>
+    </Teleport>
+
+    <!-- Global confirm dialog -->
+    <BaseModal
+      :open="ui.confirmState.open"
+      :title="ui.confirmState.title"
+      :icon="mdiAlertCircle"
+      width="max-w-md"
+      @close="ui.answerConfirm(false)"
+    >
+      <p class="whitespace-pre-line text-sm leading-relaxed text-slate-300">
+        {{ ui.confirmState.message }}
+      </p>
+      <template #footer>
+        <button class="btn" type="button" @click="ui.answerConfirm(false)">Cancel</button>
+        <button
+          class="btn"
+          :class="ui.confirmState.danger ? 'btn-danger' : 'btn-primary'"
+          type="button"
+          @click="ui.answerConfirm(true)"
+        >
+          {{ ui.confirmState.confirmLabel }}
+        </button>
+      </template>
+    </BaseModal>
+  </div>
+</template>
