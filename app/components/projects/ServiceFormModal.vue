@@ -11,9 +11,10 @@
  * @module components/projects/ServiceFormModal
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T00:26:39Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-31T00:26:39Z | by Eng.Adel Agent | Created tabbed compose service form covering all attributes with add, edit and rename persistence
  */
 import { computed, reactive, ref, watch } from 'vue'
@@ -37,6 +38,8 @@ import {
   type ServiceFormValues,
 } from '@/lib/compose'
 import type { Project } from '@/lib/types'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 
 const props = defineProps<{
@@ -50,6 +53,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'close'): void; (e: 'saved', project: Project): void }>()
 
 const ui = useUiStore()
+const guards = useUnsavedGuardStore()
 
 /** Editable form model for the selected compose service. */
 const form = reactive<ServiceFormValues>(emptyServiceForm())
@@ -98,10 +102,27 @@ function resetForm(): void {
   }
 }
 
+/** Serialized form snapshot captured when the modal opened. */
+const baseline = ref('')
+
+/**
+ * Captures the current form state for dirty comparison.
+ *
+ * @returns {string} Serialized form fields.
+ */
+function snapshot(): string {
+  return JSON.stringify({ ...form })
+}
+
+/** True when the open form differs from the service it was loaded from. */
+const dirty = computed(() => props.open && snapshot() !== baseline.value)
+
 watch(
   () => [props.open, props.serviceName] as const,
   ([open]) => {
-    if (open) resetForm()
+    if (!open) return
+    resetForm()
+    baseline.value = snapshot()
   },
   { immediate: true },
 )
@@ -119,23 +140,23 @@ function buildAttributes(): Record<string, unknown> {
 /**
  * Validates the form and persists the updated compose YAML through the backend.
  *
- * @returns {Promise<void>} Resolves after the project is saved.
+ * @returns {Promise<boolean>} True when saved, false when validation or the backend rejected it.
  */
-async function save(): Promise<void> {
-  if (saving.value) return
+async function save(): Promise<boolean> {
+  if (saving.value) return false
   error.value = ''
   const name = form.name.trim()
   if (!name) {
     error.value = 'Service name is required'
-    return
+    return false
   }
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name)) {
     error.value = 'Service name may only contain letters, numbers, dots, dashes and underscores'
-    return
+    return false
   }
   if (!form.image.trim() && !(form.buildEnabled && form.buildContext.trim())) {
     error.value = 'Provide an image or enable build with a build context'
-    return
+    return false
   }
   let nextYaml = ''
   let attributes: Record<string, unknown>
@@ -144,7 +165,7 @@ async function save(): Promise<void> {
     nextYaml = upsertComposeService(sourceYaml.value, props.serviceName, name, attributes)
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : String(e)
-    return
+    return false
   }
   saving.value = true
   try {
@@ -160,13 +181,37 @@ async function save(): Promise<void> {
     ui.toast(props.serviceName ? `Service "${name}" updated` : `Service "${name}" added`, 'success')
     emit('saved', saved)
     emit('close')
+    return true
   } catch (e: unknown) {
     const message = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
     error.value = message
     ui.toast(message, 'error')
+    return false
   } finally {
     saving.value = false
   }
+}
+
+/** Guard id used when closing this modal so only its draft is checked. */
+const guardId = useUnsavedGuard({
+  label: 'Compose service form',
+  isDirty: () => dirty.value,
+  save: () => save(),
+})
+
+/**
+ * Closes the modal, prompting to save or stay when the form has unsaved input.
+ *
+ * @returns {Promise<void>} Resolves after the modal closes or the prompt is cancelled.
+ */
+async function requestClose(): Promise<void> {
+  if (saving.value) return
+  if (!dirty.value) {
+    emit('close')
+    return
+  }
+  const ok = await guards.confirmLeave([guardId])
+  if (ok) emit('close')
 }
 </script>
 
@@ -178,7 +223,7 @@ async function save(): Promise<void> {
     :icon="mdiPuzzleOutline"
     width="max-w-4xl"
     :dismissible="!saving"
-    @close="emit('close')"
+    @close="requestClose"
   >
     <div class="space-y-4">
       <div class="glass-inset flex flex-wrap items-center gap-3 px-3.5 py-3">
@@ -700,7 +745,7 @@ async function save(): Promise<void> {
     </div>
 
     <template #footer>
-      <button class="btn" type="button" :disabled="saving" @click="emit('close')">Cancel</button>
+      <button class="btn" type="button" :disabled="saving" @click="requestClose">Cancel</button>
       <button class="btn btn-primary" type="button" :disabled="saving" @click="save">
         <MdiIcon :path="mdiContentSave" :size="16" />
         {{ saving ? 'Saving…' : serviceName ? 'Save service' : 'Add service' }}

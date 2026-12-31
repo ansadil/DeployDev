@@ -8,9 +8,10 @@
 //! @module transport
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T00:38:15Z
+//! @lastModified 2026-12-31T06:58:20Z
 //!
 //! @changelog
+//!   - 2026-12-31T06:58:20Z | by AI Agent | Added local and SFTP directory listing plus bounded file prefix reads for the project working directory browser
 //!   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Added binary SFTP upload/download and remote cleanup helpers for Docker image archive import and export
 //!   - 2026-12-30T23:09:00Z | by Eng.Adel Agent | Added pooled reusable SSH sessions with channel limits, automatic stale-session reconnect and host-change invalidation so remote Docker commands stop reconnecting every call
 //!   - 2026-12-30T23:00:30Z | by Eng.Adel Agent | Increased SSH timeouts to 20s TCP connect and 30s handshake/authentication for slow or distant hosts
@@ -23,8 +24,9 @@ use crate::models::LogChunk;
 use russh::client;
 use russh::keys::{decode_secret_key, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::ChannelMsg;
+use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::client::SftpSession;
-use russh_sftp::protocol::OpenFlags;
+use russh_sftp::protocol::{OpenFlags, StatusCode};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -1206,4 +1208,361 @@ pub async fn remove_file(rt: &HostRuntime, path: &str) -> Result<(), AppError> {
         )));
     }
     Ok(())
+}
+
+/// One entry returned when listing a directory on a host.
+#[derive(Debug, Clone)]
+pub struct HostDirEntry {
+    /// File or folder name without any directory prefix.
+    pub name: String,
+    /// True when the entry is (or links to) a directory.
+    pub is_dir: bool,
+    /// True when the entry itself is a symbolic link.
+    pub is_symlink: bool,
+    /// File size in bytes (`0` for directories).
+    pub size: u64,
+    /// Last modification time as Unix epoch milliseconds.
+    pub modified_at: Option<i64>,
+}
+
+/// Directory listing returned by [`list_dir`].
+#[derive(Debug, Clone)]
+pub struct HostDirListing {
+    /// Resolved directory path that was inspected on the host.
+    pub resolved_path: String,
+    /// False when the directory does not exist on the host yet.
+    pub exists: bool,
+    /// Sorted entries with folders first, then case-insensitive names.
+    pub entries: Vec<HostDirEntry>,
+}
+
+/// Leading bytes of a file returned by [`read_file_prefix`].
+#[derive(Debug, Clone)]
+pub struct HostFileChunk {
+    /// Bytes read from the start of the file.
+    pub bytes: Vec<u8>,
+    /// True when the file has more bytes than were requested.
+    pub truncated: bool,
+    /// Full file size in bytes when the host reported it.
+    pub size: Option<u64>,
+}
+
+/// Converts a filesystem timestamp into Unix epoch milliseconds.
+///
+/// @private
+/// @param {SystemTime} time - Timestamp reported by the host.
+/// @returns {Option<i64>} Epoch milliseconds, or `None` for pre-epoch times.
+fn system_time_millis(time: std::time::SystemTime) -> Option<i64> {
+    time.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+}
+
+/// Sorts directory entries with folders first and case-insensitive names.
+///
+/// @private
+/// @param {HostDirEntry[]} entries - Entries to sort in place.
+/// @returns {void}
+fn sort_host_entries(entries: &mut [HostDirEntry]) {
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+}
+
+/// Expands a leading `~` on a remote host using the session's `$HOME`.
+///
+/// @private
+/// @param {Handle} session - Authenticated SSH session.
+/// @param {string} path - Remote path that may start with `~` or `~/`.
+/// @returns {Promise<string>} Absolute remote path.
+/// @throws {AppError} When the remote home directory cannot be resolved.
+async fn resolve_remote_path(session: &client::Handle<SshHandler>, path: &str) -> Result<String, AppError> {
+    let trimmed = path.trim();
+    if trimmed == "~" || trimmed.starts_with("~/") {
+        let res = ssh_exec_capture(session, "printf %s \"$HOME\"").await?;
+        let home = res.stdout.trim();
+        if home.is_empty() {
+            return Err(AppError::Message("Could not determine the remote home directory".into()));
+        }
+        if trimmed == "~" {
+            return Ok(home.to_string());
+        }
+        return Ok(join_remote(home, &trimmed[2..]));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Lists one directory on a host through the local filesystem or SFTP.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - Absolute, relative or `~` directory path.
+/// @returns {Promise<HostDirListing>} Resolved path, existence flag and sorted entries.
+/// @throws {AppError} When the host cannot be reached or the path is not a directory.
+pub async fn list_dir(rt: &HostRuntime, path: &str) -> Result<HostDirListing, AppError> {
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        let resolved = if target.is_absolute() {
+            target.clone()
+        } else {
+            std::env::current_dir()
+                .map(|cwd| cwd.join(&target))
+                .unwrap_or_else(|_| target.clone())
+        };
+        let display = resolved.display().to_string();
+        match tokio::fs::metadata(&target).await {
+            Ok(meta) if !meta.is_dir() => {
+                return Err(AppError::Message(format!("{display} is not a directory")));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(HostDirListing {
+                    resolved_path: display,
+                    exists: false,
+                    entries: Vec::new(),
+                });
+            }
+            Err(e) => {
+                return Err(AppError::Message(format!("Could not open directory {display}: {e}")));
+            }
+        }
+        let mut reader = tokio::fs::read_dir(&target)
+            .await
+            .map_err(|e| AppError::Message(format!("Could not read directory {display}: {e}")))?;
+        let mut entries = Vec::new();
+        loop {
+            let entry = match reader.next_entry().await {
+                Ok(Some(entry)) => entry,
+                Ok(None) => break,
+                Err(e) => {
+                    return Err(AppError::Message(format!("Could not read directory {display}: {e}")));
+                }
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let full = entry.path();
+            let link_meta = match tokio::fs::symlink_metadata(&full).await {
+                Ok(meta) => meta,
+                Err(_) => continue,
+            };
+            let is_symlink = link_meta.file_type().is_symlink();
+            let meta = if is_symlink {
+                tokio::fs::metadata(&full).await.ok()
+            } else {
+                Some(link_meta)
+            };
+            let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+            let size = if is_dir {
+                0
+            } else {
+                meta.as_ref().map(|m| m.len()).unwrap_or(0)
+            };
+            let modified_at = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(system_time_millis);
+            entries.push(HostDirEntry {
+                name,
+                is_dir,
+                is_symlink,
+                size,
+                modified_at,
+            });
+        }
+        sort_host_entries(&mut entries);
+        return Ok(HostDirListing {
+            resolved_path: display,
+            exists: true,
+            entries,
+        });
+    }
+
+    let lease = ssh_lease(rt).await?;
+    let session = &lease.handle;
+    let full = resolve_remote_path(session, path).await?;
+    let chan = session
+        .channel_open_session()
+        .await
+        .map_err(|e| AppError::Message(format!("SSH channel error: {e}")))?;
+    chan.request_subsystem(true, "sftp")
+        .await
+        .map_err(|e| AppError::Message(format!("SFTP subsystem error: {e}")))?;
+    let sftp = SftpSession::new(chan.into_stream())
+        .await
+        .map_err(|e| AppError::Message(format!("SFTP init error: {e}")))?;
+    match sftp.metadata(full.as_str()).await {
+        Ok(meta) if !meta.is_dir() => {
+            let _ = sftp.close().await;
+            return Err(AppError::Message(format!("{full} is not a directory")));
+        }
+        Ok(_) => {}
+        Err(SftpError::Status(status)) if status.status_code == StatusCode::NoSuchFile => {
+            let _ = sftp.close().await;
+            return Ok(HostDirListing {
+                resolved_path: full,
+                exists: false,
+                entries: Vec::new(),
+            });
+        }
+        Err(e) => {
+            let _ = sftp.close().await;
+            return Err(AppError::Message(format!(
+                "Could not open remote directory {full}: {e}"
+            )));
+        }
+    }
+    let dir = match sftp.read_dir(full.as_str()).await {
+        Ok(dir) => dir,
+        Err(e) => {
+            let _ = sftp.close().await;
+            return Err(AppError::Message(format!(
+                "Could not read remote directory {full}: {e}"
+            )));
+        }
+    };
+    let mut entries = Vec::new();
+    for item in dir {
+        let name = item.file_name();
+        let meta = item.metadata();
+        let is_symlink = meta.is_symlink();
+        let mut is_dir = meta.is_dir();
+        let mut size = meta.size.unwrap_or(0);
+        let mut mtime = meta.mtime;
+        if is_symlink {
+            let child = join_remote(&full, &name);
+            if let Ok(target) = sftp.metadata(child.as_str()).await {
+                is_dir = target.is_dir();
+                size = target.size.unwrap_or(size);
+                mtime = target.mtime.or(mtime);
+            }
+        }
+        if is_dir {
+            size = 0;
+        }
+        entries.push(HostDirEntry {
+            name,
+            is_dir,
+            is_symlink,
+            size,
+            modified_at: mtime.map(|secs| i64::from(secs) * 1000),
+        });
+    }
+    let _ = sftp.close().await;
+    sort_host_entries(&mut entries);
+    Ok(HostDirListing {
+        resolved_path: full,
+        exists: true,
+        entries,
+    })
+}
+
+/// Reads the leading bytes of a file on a host through the local filesystem or SFTP.
+///
+/// The returned buffer never exceeds `max_bytes`; `truncated` reports whether
+/// the file held more data than the limit.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - Absolute, relative or `~` file path.
+/// @param {number} max_bytes - Maximum number of leading bytes to return.
+/// @returns {Promise<HostFileChunk>} Leading bytes, truncation flag and total size.
+/// @throws {AppError} When the host cannot be reached or the path cannot be read as a regular file.
+pub async fn read_file_prefix(
+    rt: &HostRuntime,
+    path: &str,
+    max_bytes: usize,
+) -> Result<HostFileChunk, AppError> {
+    let cap = max_bytes.saturating_add(1);
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        let display = target.display().to_string();
+        let meta = tokio::fs::metadata(&target)
+            .await
+            .map_err(|e| AppError::Message(format!("Could not open {display}: {e}")))?;
+        if meta.is_dir() {
+            return Err(AppError::Message(format!("{display} is a directory")));
+        }
+        let file = tokio::fs::File::open(&target)
+            .await
+            .map_err(|e| AppError::Message(format!("Could not open {display}: {e}")))?;
+        let mut bytes = Vec::new();
+        file.take(cap as u64)
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|e| AppError::Message(format!("Could not read {display}: {e}")))?;
+        let truncated = bytes.len() > max_bytes;
+        bytes.truncate(max_bytes);
+        return Ok(HostFileChunk {
+            bytes,
+            truncated,
+            size: Some(meta.len()),
+        });
+    }
+
+    let lease = ssh_lease(rt).await?;
+    let session = &lease.handle;
+    let full = resolve_remote_path(session, path).await?;
+    let chan = session
+        .channel_open_session()
+        .await
+        .map_err(|e| AppError::Message(format!("SSH channel error: {e}")))?;
+    chan.request_subsystem(true, "sftp")
+        .await
+        .map_err(|e| AppError::Message(format!("SFTP subsystem error: {e}")))?;
+    let sftp = SftpSession::new(chan.into_stream())
+        .await
+        .map_err(|e| AppError::Message(format!("SFTP init error: {e}")))?;
+    let meta = match sftp.metadata(full.as_str()).await {
+        Ok(meta) => meta,
+        Err(e) => {
+            let _ = sftp.close().await;
+            return Err(AppError::Message(format!("Could not open remote file {full}: {e}")));
+        }
+    };
+    if meta.is_dir() {
+        let _ = sftp.close().await;
+        return Err(AppError::Message(format!("{full} is a directory")));
+    }
+    let mut file = match sftp.open_with_flags(full.as_str(), OpenFlags::READ).await {
+        Ok(file) => file,
+        Err(e) => {
+            let _ = sftp.close().await;
+            return Err(AppError::Message(format!("Could not open remote file {full}: {e}")));
+        }
+    };
+    let mut bytes = Vec::new();
+    let mut buf = vec![0u8; 16 * 1024];
+    let mut read_error: Option<String> = None;
+    loop {
+        if bytes.len() >= cap {
+            break;
+        }
+        match file.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(read) => {
+                let remaining = cap.saturating_sub(bytes.len());
+                let take = read.min(remaining);
+                bytes.extend_from_slice(&buf[..take]);
+                if take < read || bytes.len() >= cap {
+                    break;
+                }
+            }
+            Err(e) => {
+                read_error = Some(e.to_string());
+                break;
+            }
+        }
+    }
+    let _ = file.shutdown().await;
+    let _ = sftp.close().await;
+    if let Some(err) = read_error {
+        return Err(AppError::Message(format!("Could not read remote file {full}: {err}")));
+    }
+    let truncated = bytes.len() > max_bytes;
+    bytes.truncate(max_bytes);
+    Ok(HostFileChunk {
+        bytes,
+        truncated,
+        size: meta.size,
+    })
 }

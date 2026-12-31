@@ -9,9 +9,10 @@
  * @module components/projects/ProjectSettingsPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Registered project settings draft with the unsaved-changes guard, returned save success and suppressed the guard after deletion
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created project settings panel with metadata form and delete action
  */
@@ -20,6 +21,7 @@ import { mdiContentSave, mdiDeleteOutline, mdiTune } from '@mdi/js'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import * as api from '@/lib/api'
 import type { Project } from '@/lib/types'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useAppStore } from '@/stores/app'
 import { useUiStore } from '@/stores/ui'
 
@@ -41,6 +43,8 @@ const form = reactive({
 const saving = ref(false)
 /** Whether a delete request is in flight. */
 const deleting = ref(false)
+/** True once the project has been deleted so the draft guard stops prompting. */
+const deleted = ref(false)
 
 /**
  * Copies project fields into the editable form.
@@ -48,6 +52,7 @@ const deleting = ref(false)
  * @returns {void}
  */
 function reset(): void {
+  deleted.value = false
   form.name = props.project.name
   form.description = props.project.description
   form.hostId = props.project.hostId
@@ -74,17 +79,17 @@ watch(
 /**
  * Validates and saves project settings, preserving compose YAML and env selection.
  *
- * @returns {Promise<void>} Resolves when saved.
+ * @returns {Promise<boolean>} True when saved, false when validation or the backend rejected it.
  */
-async function save(): Promise<void> {
-  if (saving.value) return
+async function save(): Promise<boolean> {
+  if (saving.value) return false
   if (!form.name.trim()) {
     ui.toast('Project name is required', 'error')
-    return
+    return false
   }
   if (!form.hostId) {
     ui.toast('A target host is required', 'error')
-    return
+    return false
   }
   saving.value = true
   try {
@@ -99,12 +104,21 @@ async function save(): Promise<void> {
     })
     ui.toast('Project settings saved', 'success')
     emit('saved', saved)
+    return true
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+    return false
   } finally {
     saving.value = false
   }
 }
+
+useUnsavedGuard({
+  id: `project-settings-${props.project.id}`,
+  label: `Project settings · ${props.project.name}`,
+  isDirty: () => !deleted.value && dirty.value,
+  save: () => save(),
+})
 
 /**
  * Confirms and deletes the project with its env files and history.
@@ -123,6 +137,7 @@ async function remove(): Promise<void> {
   deleting.value = true
   try {
     await api.deleteProject(props.project.id)
+    deleted.value = true
     ui.toast(`Project “${props.project.name}” deleted`, 'success')
     emit('deleted')
   } catch (e: unknown) {

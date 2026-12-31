@@ -10,9 +10,10 @@
  * @module components/HostFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created host connection form modal with SSH auth, key pinning and connection testing
  */
 import { computed, reactive, ref, watch } from 'vue'
@@ -28,6 +29,8 @@ import {
 } from '@mdi/js'
 import * as api from '@/lib/api'
 import type { AuthType, Host, HostInput, HostKind, TestResult } from '@/lib/types'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
@@ -36,6 +39,7 @@ const props = withDefaults(defineProps<{ open: boolean; host?: Host | null }>(),
 const emit = defineEmits<{ (e: 'close'): void; (e: 'saved', host: Host): void }>()
 
 const ui = useUiStore()
+const guards = useUnsavedGuardStore()
 
 /** Form state synchronized with the target host. */
 const form = reactive({
@@ -62,6 +66,36 @@ const testResult = ref<TestResult | null>(null)
 /** Title reflecting create vs edit mode. */
 const title = computed(() => (props.host ? 'Edit host connection' : 'Add Docker host'))
 
+/** Serialized form snapshot captured when the modal opened. */
+const baseline = ref('')
+
+/**
+ * Captures the current form state for dirty comparison.
+ *
+ * @returns {string} Serialized form fields.
+ */
+function snapshot(): string {
+  return JSON.stringify({ ...form })
+}
+
+/** True when the open form differs from its initial state. */
+const dirty = computed(() => props.open && snapshot() !== baseline.value)
+
+/**
+ * Closes the modal, prompting to save or stay when the form has unsaved input.
+ *
+ * @returns {Promise<void>} Resolves after the modal closes or the prompt is cancelled.
+ */
+async function requestClose(): Promise<void> {
+  if (saving.value || testing.value) return
+  if (!dirty.value) {
+    emit('close')
+    return
+  }
+  const ok = await guards.confirmLeave([guardId])
+  if (ok) emit('close')
+}
+
 /**
  * Resets the form from the host prop when the modal opens.
  *
@@ -86,7 +120,9 @@ function reset(): void {
 watch(
   () => [props.open, props.host?.id] as const,
   ([open]) => {
-    if (open) reset()
+    if (!open) return
+    reset()
+    baseline.value = snapshot()
   },
   { immediate: true },
 )
@@ -146,26 +182,26 @@ async function runTest(): Promise<void> {
 /**
  * Validates and saves the host through the backend.
  *
- * @returns {Promise<void>} Resolves after the host is saved.
+ * @returns {Promise<boolean>} True when saved, false when validation or the backend rejected it.
  */
-async function submit(): Promise<void> {
-  if (saving.value) return
+async function submit(): Promise<boolean> {
+  if (saving.value) return false
   if (!form.name.trim()) {
     ui.toast('Host name is required', 'error')
-    return
+    return false
   }
   if (form.kind === 'ssh') {
     if (!form.sshHost.trim() || !form.sshUser.trim()) {
       ui.toast('SSH host and user are required', 'error')
-      return
+      return false
     }
     if (form.authType === 'password' && !form.password && !props.host?.hasPassword) {
       ui.toast('Enter the SSH password for this host', 'error')
-      return
+      return false
     }
     if (form.authType === 'key' && !form.privateKey.trim() && !props.host?.hasKey) {
       ui.toast('Paste the OpenSSH private key for this host', 'error')
-      return
+      return false
     }
   }
   saving.value = true
@@ -174,12 +210,21 @@ async function submit(): Promise<void> {
     ui.toast(`Host “${saved.name}” saved`, 'success')
     emit('saved', saved)
     emit('close')
+    return true
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+    return false
   } finally {
     saving.value = false
   }
 }
+
+/** Guard id used when closing this modal so only its draft is checked. */
+const guardId = useUnsavedGuard({
+  label: 'Host connection form',
+  isDirty: () => dirty.value,
+  save: () => submit(),
+})
 </script>
 
 <template>
@@ -189,7 +234,8 @@ async function submit(): Promise<void> {
     :subtitle="host ? 'Credentials stay encrypted in the local vault' : 'Connect a local Docker engine or a remote SSH host'"
     :icon="mdiServerNetwork"
     width="max-w-2xl"
-    @close="emit('close')"
+    :dismissible="!saving && !testing"
+    @close="requestClose"
   >
     <form class="space-y-4" @submit.prevent="submit">
       <div>
@@ -348,7 +394,7 @@ async function submit(): Promise<void> {
         <MdiIcon :path="mdiWifi" :size="16" :class="{ spin: testing }" />
         {{ testing ? 'Testing…' : 'Test connection' }}
       </button>
-      <button class="btn" type="button" @click="emit('close')">Cancel</button>
+      <button class="btn" type="button" :disabled="saving || testing" @click="requestClose">Cancel</button>
       <button class="btn btn-primary" type="button" :disabled="saving" @click="submit">
         {{ saving ? 'Saving…' : host ? 'Save changes' : 'Add host' }}
       </button>

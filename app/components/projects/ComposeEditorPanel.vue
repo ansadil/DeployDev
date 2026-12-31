@@ -10,9 +10,11 @@
  * @module components/projects/ComposeEditorPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T00:26:39Z
+ * @lastModified 2026-12-31T07:45:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:45:00Z | by AI Agent | Removed the duplicate Add service button from the editor toolbar and made Save compose the primary action
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Registered the compose editor draft with the unsaved-changes guard and returned save success for Save & go
  *   - 2026-12-31T00:26:39Z | by Eng.Adel Agent | Added UI services manager with add, edit-all-attributes, rename and delete actions backed by the compose service form modal
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created compose editor panel with dirty tracking, save and service summary
  */
@@ -32,6 +34,7 @@ import ServiceFormModal from '@/components/projects/ServiceFormModal.vue'
 import * as api from '@/lib/api'
 import { listComposeServices, removeComposeService } from '@/lib/compose'
 import type { Project } from '@/lib/types'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useUiStore } from '@/stores/ui'
 
 const props = defineProps<{ project: Project }>()
@@ -71,9 +74,9 @@ const services = computed(() => listComposeServices(yaml.value))
  *
  * @param {string} nextYaml - Compose YAML to save.
  * @param {string} message - Success toast message.
- * @returns {Promise<void>} Resolves when saved.
+ * @returns {Promise<boolean>} True when the project was saved, false on failure.
  */
-async function persist(nextYaml: string, message: string): Promise<void> {
+async function persist(nextYaml: string, message: string): Promise<boolean> {
   saving.value = true
   try {
     const saved = await api.updateProject(props.project.id, {
@@ -88,8 +91,10 @@ async function persist(nextYaml: string, message: string): Promise<void> {
     yaml.value = saved.composeYaml
     ui.toast(message, 'success')
     emit('saved', saved)
+    return true
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+    return false
   } finally {
     saving.value = false
   }
@@ -98,12 +103,20 @@ async function persist(nextYaml: string, message: string): Promise<void> {
 /**
  * Persists the edited compose YAML.
  *
- * @returns {Promise<void>} Resolves when saved.
+ * @returns {Promise<boolean>} True when nothing is dirty or the save succeeded, false when saving failed.
  */
-async function save(): Promise<void> {
-  if (saving.value || !dirty.value) return
-  await persist(yaml.value, 'Compose file saved')
+async function save(): Promise<boolean> {
+  if (saving.value) return false
+  if (!dirty.value) return true
+  return persist(yaml.value, 'Compose file saved')
 }
+
+useUnsavedGuard({
+  id: `project-compose-${props.project.id}`,
+  label: `Compose YAML · ${props.project.name}`,
+  isDirty: () => dirty.value,
+  save: () => save(),
+})
 
 /**
  * Reverts unsaved editor changes.
@@ -197,15 +210,11 @@ async function removeService(name: string): Promise<void> {
           <span v-if="dirty" class="accent-text font-semibold"> · unsaved changes</span>
         </p>
       </div>
-      <button class="btn btn-primary btn-sm" type="button" :disabled="saving" @click="openAddService">
-        <MdiIcon :path="mdiPlus" :size="15" />
-        Add service
-      </button>
       <button class="btn btn-sm" type="button" :disabled="!dirty || saving" @click="reset">
         <MdiIcon :path="mdiRestore" :size="15" />
         Reset
       </button>
-      <button class="btn btn-sm" type="button" :disabled="!dirty || saving" @click="save">
+      <button class="btn btn-primary btn-sm" type="button" :disabled="!dirty || saving" @click="save">
         <MdiIcon :path="mdiContentSave" :size="15" />
         {{ saving ? 'Saving…' : 'Save compose' }}
       </button>

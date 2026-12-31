@@ -10,9 +10,10 @@
  * @module components/AppLockCard
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Prompted to save or stay before locking the app while edits are unsaved
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Created app lock settings card with enable, change password, lock now and disable flows
  */
@@ -28,6 +29,7 @@ import {
 } from '@mdi/js'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import { useAppStore } from '@/stores/app'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 
 /** Active inline panel shown while app lock is enabled. */
@@ -35,6 +37,7 @@ type PanelMode = 'idle' | 'change' | 'disable'
 
 const app = useAppStore()
 const ui = useUiStore()
+const guards = useUnsavedGuardStore()
 
 /** Which enabled-state form is visible. */
 const mode = ref<PanelMode>('idle')
@@ -222,6 +225,8 @@ async function lockNow(): Promise<void> {
   busy.value = true
   error.value = ''
   try {
+    const ok = await guards.confirmLeave()
+    if (!ok) return
     await app.lockNow()
   } catch (e: unknown) {
     reportFailure(e)

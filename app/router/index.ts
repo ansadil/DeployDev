@@ -9,15 +9,17 @@
  * @module router
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Added global navigation guard that prompts to save or discard unsaved edits before leaving a route
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Added tab metadata (title, icon, closable) to static routes
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added hash router with dashboard, host, project and settings routes
  */
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { mdiCogOutline, mdiLayersOutline, mdiServer, mdiViewDashboardOutline } from '@mdi/js'
+import { useUnsavedGuardStore } from '@/stores/guards'
 
 /** Application route table. */
 const routes: RouteRecordRaw[] = [
@@ -67,6 +69,21 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHashHistory(),
   routes,
+})
+
+/**
+ * Blocks route changes while any mounted editor or form holds unsaved changes.
+ *
+ * Same-path navigations (query/hash updates) keep the current view mounted and
+ * therefore never lose drafts, so they are allowed through. Navigating to a
+ * different path asks the unsaved-guard store to prompt with "Stay" or
+ * "Save & go"; navigation proceeds only when the prompt resolves true.
+ */
+router.beforeEach(async (to, from) => {
+  if (to.path === from.path) return true
+  const guards = useUnsavedGuardStore()
+  if (guards.consumeNavigationBypass()) return true
+  return guards.confirmLeave()
 })
 
 /**

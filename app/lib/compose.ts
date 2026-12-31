@@ -9,9 +9,10 @@
  * @module lib/compose
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T00:28:55Z
+ * @lastModified 2026-12-31T07:24:21Z
  *
  * @changelog
+ *   - 2026-12-31T07:24:21Z | by AI Agent | Added extractComposeEnvVariables to collect interpolation and pass-through environment variables from compose YAML for env file population
  *   - 2026-12-31T00:28:55Z | by Eng.Adel Agent | Added compose service list summary helper for live service manager rendering and cleaned rename reference handling
  *   - 2026-12-31T00:26:39Z | by Eng.Adel Agent | Added compose service form mapping and comment-preserving YAML service upsert/remove helpers for the project service UI
  */
@@ -29,6 +30,14 @@ export interface ComposeServiceSummary {
   ports: string[]
   /** Declared dependency service names. */
   dependsOn: string[]
+}
+
+/** One environment variable referenced by a compose file. */
+export interface ComposeEnvVariable {
+  /** Variable name as written in compose (without `$` or braces). */
+  name: string
+  /** Default value from `${VAR:-default}` or `${VAR-default}`, otherwise empty. */
+  defaultValue: string
 }
 
 /** Mutable form model for creating or editing one compose service. */
@@ -1186,6 +1195,174 @@ export function listComposeServices(yamlText: string): ComposeServiceSummary[] {
     })
   }
   return out
+}
+
+/**
+ * Extracts environment variable names referenced by a compose file.
+ *
+ * Collects `${VAR}` / `$VAR` interpolation references from every parsed YAML
+ * scalar and key (using defaults from `${VAR:-default}` and `${VAR-default}`
+ * when present), plus pass-through keys in service `environment` and
+ * `build.args` sequences or mappings that have no inline value. Order follows
+ * first appearance and duplicate names are skipped. Invalid YAML falls back to
+ * scanning the raw text for interpolation references.
+ *
+ * @param {string} yamlText - Compose file contents.
+ * @returns {ComposeEnvVariable[]} Variable names with optional default values.
+ */
+export function extractComposeEnvVariables(yamlText: string): ComposeEnvVariable[] {
+  /** Ordered variable defaults keyed by variable name. */
+  const found = new Map<string, string>()
+
+  /**
+   * Records a variable reference, keeping the first non-empty default value.
+   *
+   * @private
+   * @param {string} name - Variable name.
+   * @param {string} value - Default value, or an empty string.
+   * @returns {void}
+   */
+  const add = (name: string, value: string): void => {
+    const key = name.trim()
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return
+    if (!found.has(key)) {
+      found.set(key, value)
+      return
+    }
+    if (!found.get(key) && value) found.set(key, value)
+  }
+
+  /**
+   * Scans one string for compose interpolation expressions.
+   *
+   * Skips `$$` escapes, resolves nested braces and recursively scans default or
+   * alternate expressions so nested references are collected too.
+   *
+   * @private
+   * @param {string} text - Scalar text or raw YAML fallback.
+   * @returns {void}
+   */
+  const scan = (text: string): void => {
+    let i = 0
+    while (i < text.length) {
+      const ch = text[i]
+      if (ch !== '$') {
+        i += 1
+        continue
+      }
+      if (text[i + 1] === '$') {
+        i += 2
+        continue
+      }
+      if (text[i + 1] === '{') {
+        let depth = 1
+        let j = i + 2
+        while (j < text.length) {
+          if (text[j] === '{') depth += 1
+          else if (text[j] === '}') {
+            depth -= 1
+            if (depth === 0) break
+          }
+          j += 1
+        }
+        const closed = depth === 0
+        const inner = text.slice(i + 2, closed ? j : text.length)
+        const match = /^([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?+])([\s\S]*))?$/.exec(inner)
+        if (match) {
+          const op = match[2] ?? ''
+          const rest = match[3] ?? ''
+          add(match[1], op === ':-' || op === '-' ? rest : '')
+          if (rest.includes('$')) scan(rest)
+        }
+        i = closed ? j + 1 : text.length
+        continue
+      }
+      const unbraced = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i + 1))
+      if (unbraced) {
+        add(unbraced[0], '')
+        i += 1 + unbraced[0].length
+      } else {
+        i += 1
+      }
+    }
+  }
+
+  /**
+   * Collects pass-through keys from a compose environment or build args node.
+   *
+   * Sequence items without `=` and mapping entries with a null or empty value
+   * are read from the host environment, so they belong in an env file. Inline
+   * `KEY=value` entries and mapping entries with explicit values are skipped.
+   *
+   * @private
+   * @param {unknown} node - Sequence or mapping node.
+   * @returns {void}
+   */
+  const collectPassThrough = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (typeof item !== 'string') continue
+        const key = item.trim()
+        if (!key || key.includes('=')) continue
+        add(key, '')
+      }
+      return
+    }
+    const rec = asRecord(node)
+    if (!rec) return
+    for (const [key, value] of Object.entries(rec)) {
+      if (value === null || value === undefined || value === '') add(key, '')
+    }
+  }
+
+  /**
+   * Recursively scans every string scalar and mapping key in parsed YAML.
+   *
+   * @private
+   * @param {unknown} value - Parsed YAML node.
+   * @returns {void}
+   */
+  const walk = (value: unknown): void => {
+    if (typeof value === 'string') {
+      scan(value)
+      return
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item)
+      return
+    }
+    const rec = asRecord(value)
+    if (!rec) return
+    for (const [key, child] of Object.entries(rec)) {
+      scan(key)
+      walk(child)
+    }
+  }
+
+  let root: Record<string, unknown> | null = null
+  try {
+    root = asRecord(parse(yamlText || ''))
+  } catch {
+    root = null
+  }
+
+  if (!root) {
+    scan(yamlText || '')
+  } else {
+    walk(root)
+    const services = asRecord(root.services)
+    if (services) {
+      for (const raw of Object.values(services)) {
+        const attrs = asRecord(raw)
+        if (!attrs) continue
+        collectPassThrough(attrs.environment)
+        const build = asRecord(attrs.build)
+        if (build) collectPassThrough(build.args)
+      }
+    }
+  }
+
+  return [...found.entries()].map(([name, defaultValue]) => ({ name, defaultValue }))
 }
 
 /**

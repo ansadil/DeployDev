@@ -11,9 +11,10 @@
  * @module App
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Mounted the unsaved-changes prompt, guarded tab activation/closing, app lock and window close, and kept the active tab in sync with successful navigation
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded shell mark with the custom DeployDev app icon on the boot splash and sidebar
  *   - 2026-12-31T01:17:04Z | by AI Agent | Loaded and applied general settings before the app lock gate so accent and polling preferences take effect on the lock screen and after restart
@@ -37,11 +38,14 @@ import {
   mdiServer,
   mdiViewDashboardOutline,
 } from '@mdi/js'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import AppLockScreen from '@/components/AppLockScreen.vue'
 import brandIcon from '@/assets/brand-icon.svg'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import UnsavedChangesModal from '@/components/ui/UnsavedChangesModal.vue'
 import { useAppStore } from '@/stores/app'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 import { useWorkspaceStore } from '@/stores/workspace'
 
@@ -50,6 +54,7 @@ const router = useRouter()
 const app = useAppStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const guards = useUnsavedGuardStore()
 
 /** Primary sidebar navigation entries. */
 const navItems = [
@@ -72,6 +77,64 @@ const locking = ref(false)
 let pollTimer: number | undefined
 /** True while a poll cycle is still probing hosts. */
 let pollBusy = false
+/** True while the native window close request is waiting on the unsaved prompt. */
+let closePromptPending = false
+/** True once the user confirmed discarding or saving before closing the window. */
+let closeConfirmed = false
+/** Unlisten handle for the Tauri close-requested event. */
+let unlistenClose: (() => void) | undefined
+
+/**
+ * Returns true when running inside the Tauri webview rather than a plain browser.
+ *
+ * @returns {boolean} True when Tauri runtime internals are available.
+ */
+function hasTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+/**
+ * Warns before a browser refresh or tab close discards unsaved drafts.
+ *
+ * @param {BeforeUnloadEvent} event - Browser beforeunload event.
+ * @returns {void}
+ */
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (closeConfirmed || !guards.hasUnsaved()) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+/**
+ * Intercepts native window close requests while any editor has unsaved changes.
+ *
+ * Prompts with "Stay" or "Save & go"; only destroys the window after the user
+ * confirms, saving every dirty draft first when requested.
+ *
+ * @returns {Promise<void>} Resolves after the close listener is attached.
+ */
+async function setupWindowCloseGuard(): Promise<void> {
+  if (!hasTauriRuntime()) return
+  try {
+    const win = getCurrentWindow()
+    unlistenClose = await win.onCloseRequested(async (event) => {
+      if (closeConfirmed || !guards.hasUnsaved()) return
+      event.preventDefault()
+      if (closePromptPending) return
+      closePromptPending = true
+      try {
+        const ok = await guards.confirmLeave()
+        if (!ok) return
+        closeConfirmed = true
+        await win.destroy()
+      } finally {
+        closePromptPending = false
+      }
+    })
+  } catch {
+    // Browser preview or missing window permission: beforeunload remains active.
+  }
+}
 
 /**
  * Determines whether a sidebar nav entry is active for the current route.
@@ -96,12 +159,19 @@ async function go(to: string): Promise<void> {
 /**
  * Activates a tab from the MDI strip.
  *
+ * Navigation runs through the router guard so unsaved edits prompt first; the
+ * active highlight only changes once navigation succeeds, so choosing "Stay"
+ * keeps the current tab visually active.
+ *
  * @param {string} path - Tab path.
  * @returns {Promise<void>} Resolves after navigation.
  */
 async function activateTab(path: string): Promise<void> {
-  workspace.setActive(path)
-  if (route.path !== path) await router.push(path)
+  if (route.path === path) {
+    workspace.setActive(path)
+    return
+  }
+  await router.push(path)
 }
 
 /**
@@ -121,8 +191,14 @@ async function closeTab(path: string): Promise<void> {
  * @returns {Promise<void>} Resolves after navigation.
  */
 async function isolateTab(path: string): Promise<void> {
+  if (route.path !== path) {
+    const ok = await guards.confirmLeave()
+    if (!ok) return
+    workspace.closeOthers(path)
+    await router.push(path)
+    return
+  }
   workspace.closeOthers(path)
-  if (route.path !== path) await router.push(path)
 }
 
 /**
@@ -306,6 +382,8 @@ async function lockNow(): Promise<void> {
   if (locking.value) return
   locking.value = true
   try {
+    const ok = await guards.confirmLeave()
+    if (!ok) return
     await app.lockNow()
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
@@ -318,15 +396,24 @@ watch(
   () => app.locked,
   (lockedState) => {
     if (!lockedState) return
+    guards.dismissPrompt()
     stopPolling()
     workspace.reset()
     if (route.path !== '/') void router.replace('/')
   },
 )
 
-onMounted(initLock)
+onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  void setupWindowCloseGuard()
+  void initLock()
+})
 
-onBeforeUnmount(() => stopPolling())
+onBeforeUnmount(() => {
+  stopPolling()
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  unlistenClose?.()
+})
 </script>
 
 <template>
@@ -580,4 +667,7 @@ onBeforeUnmount(() => stopPolling())
       </template>
     </BaseModal>
   </div>
+
+  <!-- Global unsaved-changes prompt -->
+  <UnsavedChangesModal />
 </template>

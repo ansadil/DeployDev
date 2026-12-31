@@ -9,15 +9,18 @@
  * @module components/RunContainerModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created run container modal with ports, env, volumes, network and command fields
  */
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { mdiPlayCircleOutline, mdiRocket } from '@mdi/js'
 import * as api from '@/lib/api'
 import { lines } from '@/lib/format'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
@@ -26,6 +29,7 @@ const props = defineProps<{ open: boolean; hostId: string }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'created'): void }>()
 
 const ui = useUiStore()
+const guards = useUnsavedGuardStore()
 
 /** Form state for the new container. */
 const form = reactive({
@@ -40,6 +44,35 @@ const form = reactive({
 })
 /** Whether the run request is in flight. */
 const running = ref(false)
+/** Serialized form snapshot captured when the modal opened. */
+const baseline = ref('')
+
+/**
+ * Captures the current form state for dirty comparison.
+ *
+ * @returns {string} Serialized form fields.
+ */
+function snapshot(): string {
+  return JSON.stringify({ ...form })
+}
+
+/** True when the open form differs from its initial state. */
+const dirty = computed(() => props.open && snapshot() !== baseline.value)
+
+/**
+ * Closes the modal, prompting to save or stay when the form has unsaved input.
+ *
+ * @returns {Promise<void>} Resolves after the modal closes or the prompt is cancelled.
+ */
+async function requestClose(): Promise<void> {
+  if (running.value) return
+  if (!dirty.value) {
+    emit('close')
+    return
+  }
+  const ok = await guards.confirmLeave([guardId])
+  if (ok) emit('close')
+}
 
 watch(
   () => props.open,
@@ -54,19 +87,21 @@ watch(
     form.network = ''
     form.command = ''
     running.value = false
+    baseline.value = snapshot()
   },
+  { immediate: true },
 )
 
 /**
  * Validates and submits the container run request.
  *
- * @returns {Promise<void>} Resolves when the container was created.
+ * @returns {Promise<boolean>} True when the container was created, false on failure or validation error.
  */
-async function submit(): Promise<void> {
-  if (running.value) return
+async function submit(): Promise<boolean> {
+  if (running.value) return false
   if (!form.image.trim()) {
     ui.toast('Image reference is required', 'error')
-    return
+    return false
   }
   running.value = true
   try {
@@ -83,12 +118,21 @@ async function submit(): Promise<void> {
     ui.toast(`Container started (${id.slice(0, 12)})`, 'success')
     emit('created')
     emit('close')
+    return true
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+    return false
   } finally {
     running.value = false
   }
 }
+
+/** Guard id used when closing this modal so only its draft is checked. */
+const guardId = useUnsavedGuard({
+  label: 'Run container form',
+  isDirty: () => dirty.value,
+  save: () => submit(),
+})
 </script>
 
 <template>
@@ -98,7 +142,8 @@ async function submit(): Promise<void> {
     subtitle="Runs docker run -d on the selected host"
     :icon="mdiRocket"
     width="max-w-2xl"
-    @close="emit('close')"
+    :dismissible="!running"
+    @close="requestClose"
   >
     <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" @submit.prevent="submit">
       <div class="sm:col-span-2">
@@ -145,7 +190,7 @@ async function submit(): Promise<void> {
     </form>
 
     <template #footer>
-      <button class="btn" type="button" @click="emit('close')">Cancel</button>
+      <button class="btn" type="button" :disabled="running" @click="requestClose">Cancel</button>
       <button class="btn btn-primary" type="button" :disabled="running" @click="submit">
         <MdiIcon :path="mdiPlayCircleOutline" :size="17" />
         {{ running ? 'Starting…' : 'Run container' }}

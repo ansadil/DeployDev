@@ -6,9 +6,10 @@
 //! @module models
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T02:00:47Z
+//! @lastModified 2026-12-31T06:58:20Z
 //!
 //! @changelog
+//!   - 2026-12-31T06:58:20Z | by AI Agent | Added project file browser DTOs for folder listings, entries and bounded read-only file previews
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState model exposing whether app lock is enabled and currently locked
 //!   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added CloneImageResult model for host-to-host image cloning outcomes
@@ -404,6 +405,56 @@ pub struct ProjectStatus {
     pub services: Vec<serde_json::Value>,
     /// Error text when the command failed.
     pub error: Option<String>,
+}
+
+/// One folder or file inside a project's working directory on a host.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFileEntry {
+    /// File or folder name without any directory prefix.
+    pub name: String,
+    /// Path relative to the project working directory using `/` separators.
+    pub path: String,
+    /// True when the entry is (or links to) a directory.
+    pub is_dir: bool,
+    /// True when the entry itself is a symbolic link.
+    pub is_symlink: bool,
+    /// File size in bytes (`0` for directories).
+    pub size: u64,
+    /// Last modification time as Unix epoch milliseconds.
+    pub modified_at: Option<i64>,
+}
+
+/// Directory listing inside a project's working directory on a host.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFileListing {
+    /// Resolved absolute path that was listed on the host.
+    pub resolved_path: String,
+    /// Relative path that was listed (empty string for the working directory root).
+    pub path: String,
+    /// False when the folder does not exist on the host yet.
+    pub exists: bool,
+    /// Folder and file entries sorted folders first.
+    pub entries: Vec<ProjectFileEntry>,
+}
+
+/// Bounded, read-only text preview of one project file on a host.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFilePreview {
+    /// File name.
+    pub name: String,
+    /// Path relative to the project working directory.
+    pub path: String,
+    /// UTF-8 text contents when the file is textual; empty for binary files.
+    pub content: String,
+    /// True when the file looks binary and has no text preview.
+    pub binary: bool,
+    /// True when only the leading bytes of a larger file are included.
+    pub truncated: bool,
+    /// Full size of the file in bytes.
+    pub size: u64,
 }
 
 /// A managed or discovered compose stack on a host.

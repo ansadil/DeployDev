@@ -8,9 +8,10 @@
  * @module stores/workspace
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T01:03:26Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Deferred removing an active tab until its navigation succeeds so unsaved-change prompts can cancel closing
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added reset action to clear open document tabs when the app locks
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added MDI document tab store with open, update, close and activate actions
  */
@@ -90,6 +91,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   /**
    * Closes a tab and navigates to the nearest remaining tab when it was active.
    *
+   * When the closed tab is the active one, navigation runs first so the router's
+   * unsaved-changes guard can cancel the close (keeping the tab in place) if the
+   * user chooses to stay. The tab is removed only after navigation succeeds.
+   *
    * @param {string} path - Tab path to close.
    * @param {Router} router - Router used for navigation.
    * @returns {Promise<void>} Resolves after navigation settles.
@@ -97,12 +102,17 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function close(path: string, router: Router): Promise<void> {
     const index = tabs.value.findIndex((t) => t.path === path)
     if (index === -1 || !tabs.value[index].closable) return
-    const wasActive = activePath.value === path
-    tabs.value.splice(index, 1)
-    if (wasActive) {
-      const nextTab = tabs.value[Math.min(index, tabs.value.length - 1)] ?? tabs.value[0]
-      await router.push(nextTab.path)
+    if (activePath.value !== path) {
+      tabs.value.splice(index, 1)
+      return
     }
+    const remaining = tabs.value.filter((t) => t.path !== path)
+    const nextTab = remaining[Math.min(index, remaining.length - 1)] ?? remaining[0]
+    if (!nextTab) return
+    const failure = await router.push(nextTab.path)
+    if (failure) return
+    const freshIndex = tabs.value.findIndex((t) => t.path === path)
+    if (freshIndex !== -1) tabs.value.splice(freshIndex, 1)
   }
 
   /**

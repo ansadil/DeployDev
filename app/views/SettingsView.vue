@@ -10,9 +10,10 @@
  * @module views/SettingsView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Registered settings draft with the unsaved-changes guard and returned save success for Save & go
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added the app lock settings card and noted the stored password hash in the local data summary
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created settings view with general, appearance and data safety cards
@@ -29,6 +30,7 @@ import {
 import AppLockCard from '@/components/AppLockCard.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import type { AppSettings } from '@/lib/types'
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useAppStore } from '@/stores/app'
 import { useUiStore } from '@/stores/ui'
 
@@ -106,14 +108,14 @@ watch(
 /**
  * Validates and persists the settings draft.
  *
- * @returns {Promise<void>} Resolves when saved.
+ * @returns {Promise<boolean>} True when saved, false when validation or the backend rejected it.
  */
-async function save(): Promise<void> {
-  if (saving.value) return
+async function save(): Promise<boolean> {
+  if (saving.value) return false
   const baseDir = form.baseDir.trim()
   if (!baseDir) {
     ui.toast('Base directory is required', 'error')
-    return
+    return false
   }
   saving.value = true
   try {
@@ -126,12 +128,21 @@ async function save(): Promise<void> {
     })
     reset()
     ui.toast('Settings saved', 'success')
+    return true
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
+    return false
   } finally {
     saving.value = false
   }
 }
+
+useUnsavedGuard({
+  id: 'app-settings',
+  label: 'App settings',
+  isDirty: () => dirty.value,
+  save: () => save(),
+})
 
 /**
  * Discards unsaved settings changes and restores the active accent color.

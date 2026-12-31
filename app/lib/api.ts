@@ -8,9 +8,10 @@
  * @module lib/api
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T06:58:20Z
  *
  * @changelog
+ *   - 2026-12-31T06:58:20Z | by AI Agent | Added listProjectFiles and readProjectFile wrappers for browsing the project working directory on a host
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state, enable, change, disable, lock and unlock command wrappers
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added cloneImage wrapper for copying images between hosts
@@ -36,6 +37,8 @@ import type {
   HostSummary,
   LogChunk,
   Project,
+  ProjectFileListing,
+  ProjectFilePreview,
   ProjectInput,
   ProjectStatus,
   RunContainerInput,
@@ -448,6 +451,28 @@ export function readHostFile(hostId: string, path: string): Promise<string> {
 }
 
 /* ------------------------------- Projects ------------------------------- */
+
+/**
+ * Lists folders and files inside a project's working directory on its target host.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string} [path] - Folder path relative to the working directory; omit for the root.
+ * @returns {Promise<ProjectFileListing>} Resolved path, existence flag and sorted entries.
+ */
+export function listProjectFiles(projectId: string, path?: string): Promise<ProjectFileListing> {
+  return invoke('list_project_files', { projectId, path: path || null })
+}
+
+/**
+ * Reads a bounded, read-only preview of one file inside a project's working directory.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string} path - File path relative to the working directory.
+ * @returns {Promise<ProjectFilePreview>} Text preview plus binary, truncation and size metadata.
+ */
+export function readProjectFile(projectId: string, path: string): Promise<ProjectFilePreview> {
+  return invoke('read_project_file', { projectId, path })
+}
 
 /**
  * Lists all projects.

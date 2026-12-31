@@ -7,9 +7,10 @@
  * @module lib/types
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2026-12-31T06:58:20Z
  *
  * @changelog
+ *   - 2026-12-31T06:58:20Z | by AI Agent | Added project file browser listing, entry and preview interfaces for host working directory browsing
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState interface for app lock status and unlock gating
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added CloneImageResult interface for host-to-host image clone responses
@@ -288,6 +289,50 @@ export interface ProjectInput {
   composeYaml: string
   /** Selected env file ids. */
   selectedEnvIds?: string[]
+}
+
+/** One folder or file inside a project's working directory on a host. */
+export interface ProjectFileEntry {
+  /** File or folder name without any directory prefix. */
+  name: string
+  /** Path relative to the project working directory using `/` separators. */
+  path: string
+  /** True when the entry is (or links to) a directory. */
+  isDir: boolean
+  /** True when the entry itself is a symbolic link. */
+  isSymlink: boolean
+  /** File size in bytes (`0` for folders). */
+  size: number
+  /** Last modification time as Unix epoch milliseconds. */
+  modifiedAt: number | null
+}
+
+/** Directory listing inside a project's working directory on a host. */
+export interface ProjectFileListing {
+  /** Resolved absolute path that was listed on the host. */
+  resolvedPath: string
+  /** Relative path that was listed (empty string for the working directory root). */
+  path: string
+  /** False when the folder does not exist on the host yet. */
+  exists: boolean
+  /** Folder and file entries sorted folders first. */
+  entries: ProjectFileEntry[]
+}
+
+/** Bounded, read-only text preview of one project file on a host. */
+export interface ProjectFilePreview {
+  /** File name. */
+  name: string
+  /** Path relative to the project working directory. */
+  path: string
+  /** UTF-8 text contents when the file is textual; empty for binary files. */
+  content: string
+  /** True when the file looks binary and has no text preview. */
+  binary: boolean
+  /** True when only the leading bytes of a larger file are included. */
+  truncated: boolean
+  /** Full size of the file in bytes. */
+  size: number
 }
 
 /** Live project status returned by compose ps. */

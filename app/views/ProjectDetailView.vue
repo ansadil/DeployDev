@@ -12,9 +12,11 @@
  * @module views/ProjectDetailView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T00:28:55Z
+ * @lastModified 2026-12-31T07:42:00Z
  *
  * @changelog
+ *   - 2026-12-31T07:42:00Z | by AI Agent | Routed workspace sub-tab changes through an unsaved-changes prompt and bypassed the leave guard after project deletion
+ *   - 2026-12-31T07:02:00Z | by AI Agent | Added Files workspace tab hosting the project working directory browser
  *   - 2026-12-31T00:28:55Z | by Eng.Adel Agent | Added Edit service action on overview service cards wired to the compose service form modal
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded live compose status polling against overlapping requests when a host probe is slow
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created project workspace with deploy controls, service lifecycle actions, live status, monitoring and log streaming
@@ -31,6 +33,7 @@ import {
   mdiDeleteOutline,
   mdiDownload,
   mdiFileCodeOutline,
+  mdiFileTreeOutline,
   mdiFolderOutline,
   mdiHistory,
   mdiLayersOutline,
@@ -51,6 +54,7 @@ import StatusPill from '@/components/ui/StatusPill.vue'
 import ComposeEditorPanel from '@/components/projects/ComposeEditorPanel.vue'
 import DeployHistoryPanel from '@/components/projects/DeployHistoryPanel.vue'
 import EnvFilesPanel from '@/components/projects/EnvFilesPanel.vue'
+import FilesPanel from '@/components/projects/FilesPanel.vue'
 import ProjectSettingsPanel from '@/components/projects/ProjectSettingsPanel.vue'
 import ServiceFormModal from '@/components/projects/ServiceFormModal.vue'
 import ProjectFormModal from '@/components/ProjectFormModal.vue'
@@ -59,14 +63,19 @@ import * as api from '@/lib/api'
 import { actionLabel, formatDuration, normalizeComposeRows, timeAgo } from '@/lib/format'
 import type { ComposeService, DeployOptions, Deployment, LiveService, Project, ProjectStatus } from '@/lib/types'
 import { useAppStore } from '@/stores/app'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 import { useWorkspaceStore } from '@/stores/workspace'
+
+/** Workspace sub-tab keys available on a project page. */
+type ProjectTab = 'overview' | 'compose' | 'env' | 'files' | 'history' | 'settings'
 
 const route = useRoute()
 const router = useRouter()
 const app = useAppStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const guards = useUnsavedGuardStore()
 const op = useOperation()
 
 /** Project id from the route. */
@@ -78,7 +87,7 @@ const loading = ref(true)
 /** Error from loading the project. */
 const loadError = ref('')
 /** Active workspace tab. */
-const tab = ref<'overview' | 'compose' | 'env' | 'history' | 'settings'>('overview')
+const tab = ref<ProjectTab>('overview')
 /** Counter bumped after operations to refresh deployment history. */
 const historyKey = ref(0)
 /** Env file ids selected for the next operation. */
@@ -118,6 +127,7 @@ const tabs = [
   { key: 'overview', label: 'Deploy & services', icon: mdiRocketLaunchOutline },
   { key: 'compose', label: 'Compose YAML', icon: mdiFileCodeOutline },
   { key: 'env', label: 'Env files', icon: mdiFolderOutline },
+  { key: 'files', label: 'Files', icon: mdiFileTreeOutline },
   { key: 'history', label: 'History', icon: mdiHistory },
   { key: 'settings', label: 'Settings', icon: mdiCogOutline },
 ] as const
@@ -491,6 +501,23 @@ function onProjectEdited(fresh: Project): void {
 }
 
 /**
+ * Switches the project workspace sub-tab, prompting when an editor is dirty.
+ *
+ * Leaving a tab unmounts its panel, so the unsaved-guard store is asked first;
+ * "Save & go" saves every dirty editor before the tab changes and "Stay" keeps
+ * the current tab and its drafts intact.
+ *
+ * @param {ProjectTab} key - Target sub-tab key.
+ * @returns {Promise<void>} Resolves after the switch or cancelled prompt.
+ */
+async function selectTab(key: ProjectTab): Promise<void> {
+  if (tab.value === key) return
+  const ok = await guards.confirmLeave()
+  if (!ok) return
+  tab.value = key
+}
+
+/**
  * Navigates back to the projects list.
  *
  * @returns {Promise<void>} Resolves after navigation.
@@ -502,11 +529,15 @@ async function goBack(): Promise<void> {
 /**
  * Handles project deletion by closing the tab and returning to the list.
  *
+ * The deleted project's drafts can no longer be saved, so the next navigation
+ * skips the unsaved-changes prompt.
+ *
  * @returns {Promise<void>} Resolves after navigation.
  */
 async function onDeleted(): Promise<void> {
   app.loadProjects().catch(() => undefined)
-  workspace.close(route.path, router)
+  guards.allowNextNavigation()
+  await workspace.close(route.path, router)
   await router.push('/projects')
 }
 
@@ -622,7 +653,7 @@ watch(tab, (value) => {
           class="subtab"
           :class="{ 'subtab-active': tab === item.key }"
           type="button"
-          @click="tab = item.key"
+          @click="selectTab(item.key)"
         >
           <MdiIcon :path="item.icon" :size="16" class="subtab-icon" />
           {{ item.label }}
@@ -658,7 +689,7 @@ watch(tab, (value) => {
               </div>
               <p v-else class="text-xs text-slate-500">
                 No env files yet —
-                <button class="accent-text font-semibold hover:underline" type="button" @click="tab = 'env'">create one</button>
+                <button class="accent-text font-semibold hover:underline" type="button" @click="selectTab('env')">create one</button>
                 to inject variables into compose.
               </p>
               <p class="field-hint">Selected files are written next to the compose file and passed with --env-file in order.</p>
@@ -759,7 +790,7 @@ watch(tab, (value) => {
         <section class="space-y-2.5">
           <div class="flex items-center justify-between px-1">
             <h2 class="text-sm font-bold text-white">Services</h2>
-            <button class="text-[11.5px] font-semibold text-slate-400 transition hover:accent-text" type="button" @click="tab = 'compose'">
+            <button class="text-[11.5px] font-semibold text-slate-400 transition hover:accent-text" type="button" @click="selectTab('compose')">
               Edit compose YAML
             </button>
           </div>
@@ -771,7 +802,7 @@ watch(tab, (value) => {
               Add a top-level <span class="mono accent-text">services:</span> mapping in the compose file, then come back to deploy
               each service individually or all at once.
             </p>
-            <button class="btn btn-primary btn-sm mt-1" type="button" @click="tab = 'compose'">
+            <button class="btn btn-primary btn-sm mt-1" type="button" @click="selectTab('compose')">
               <MdiIcon :path="mdiFileCodeOutline" :size="15" />
               Open compose editor
             </button>
@@ -882,6 +913,9 @@ watch(tab, (value) => {
 
       <!-- ENV FILES -->
       <EnvFilesPanel v-else-if="tab === 'env'" :project="project" @updated="onProjectUpdated" />
+
+      <!-- FILES -->
+      <FilesPanel v-else-if="tab === 'files'" :project="project" />
 
       <!-- HISTORY -->
       <DeployHistoryPanel v-else-if="tab === 'history'" :project-id="project.id" :refresh-key="historyKey" />

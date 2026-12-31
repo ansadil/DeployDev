@@ -7,9 +7,10 @@
 //! @module lib
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T02:00:47Z
+//! @lastModified 2026-12-31T06:58:20Z
 //!
 //! @changelog
+//!   - 2026-12-31T06:58:20Z | by AI Agent | Added the project_files module and registered project working directory listing and preview commands
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state to AppState and registered app lock commands that start the session locked when a password is configured
 //!   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Registered the clone_image command for host-to-host image cloning
@@ -23,6 +24,7 @@ pub mod deploy;
 pub mod docker;
 pub mod error;
 pub mod models;
+pub mod project_files;
 pub mod secrets;
 pub mod transport;
 
@@ -154,6 +156,8 @@ pub fn run() {
             deploy::list_deployments,
             deploy::get_deployment_log,
             deploy::list_recent_deployments,
+            project_files::list_project_files,
+            project_files::read_project_file,
             deploy::list_stacks,
             deploy::save_stack,
             deploy::delete_stack,
