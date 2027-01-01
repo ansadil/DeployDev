@@ -32,6 +32,8 @@ russh-sftp = "4"
 sha2 = "0.10"
 hex = "0.4"
 shell-escape = "0.1"
+tauri-plugin-drag = "2.2.0"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+webview2-com = "0.39.1"

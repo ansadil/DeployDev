@@ -54,6 +54,21 @@ body {
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'],
+.cm-editor,
+.cm-content,
+.code-surface,
+pre,
+.exec-output,
+.exec-cmd-text {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 ::selection {

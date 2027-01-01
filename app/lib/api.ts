@@ -8,9 +8,10 @@
  * @module lib/api
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T06:58:20Z
+ * @lastModified 2027-01-01T13:55:00Z
  *
  * @changelog
+ *   - 2027-01-01T13:55:00Z | by AI Agent | Added project file manager wrappers for create, rename, move, delete, upload, download and drag-out staging
  *   - 2026-12-31T06:58:20Z | by AI Agent | Added listProjectFiles and readProjectFile wrappers for browsing the project working directory on a host
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state, enable, change, disable, lock and unlock command wrappers
@@ -37,7 +38,9 @@ import type {
   HostSummary,
   LogChunk,
   Project,
+  ProjectFileDragOut,
   ProjectFileListing,
+  ProjectFileMutationResult,
   ProjectFilePreview,
   ProjectInput,
   ProjectStatus,
@@ -472,6 +475,124 @@ export function listProjectFiles(projectId: string, path?: string): Promise<Proj
  */
 export function readProjectFile(projectId: string, path: string): Promise<ProjectFilePreview> {
   return invoke('read_project_file', { projectId, path })
+}
+
+/**
+ * Creates a folder inside a project's working directory.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string} parent - Parent folder relative path; empty for the root.
+ * @param {string} name - New folder name.
+ * @returns {Promise<ProjectFileMutationResult>} Created relative path and summary.
+ */
+export function createProjectFolder(
+  projectId: string,
+  parent: string,
+  name: string,
+): Promise<ProjectFileMutationResult> {
+  return invoke('create_project_folder', { projectId, parent: parent || null, name })
+}
+
+/**
+ * Renames a file or folder inside a project's working directory.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string} path - Existing relative path.
+ * @param {string} newName - Replacement name without directories.
+ * @param {boolean} [overwrite=false] - Replace a conflicting destination when true.
+ * @returns {Promise<ProjectFileMutationResult>} New relative path and summary.
+ */
+export function renameProjectEntry(
+  projectId: string,
+  path: string,
+  newName: string,
+  overwrite = false,
+): Promise<ProjectFileMutationResult> {
+  return invoke('rename_project_entry', { projectId, path, newName, overwrite })
+}
+
+/**
+ * Moves one or more working-directory entries into a destination folder.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string[]} paths - Relative paths to move.
+ * @param {string} dest - Destination folder relative path; empty for the root.
+ * @param {boolean} [overwrite=false] - Replace conflicting destination entries when true.
+ * @returns {Promise<ProjectFileMutationResult>} Destination relative paths and summary.
+ */
+export function moveProjectEntries(
+  projectId: string,
+  paths: string[],
+  dest: string,
+  overwrite = false,
+): Promise<ProjectFileMutationResult> {
+  return invoke('move_project_entries', { projectId, paths, dest: dest || null, overwrite })
+}
+
+/**
+ * Deletes one or more files or folders inside a project's working directory.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string[]} paths - Relative paths to delete.
+ * @returns {Promise<ProjectFileMutationResult>} Deleted relative paths and summary.
+ */
+export function deleteProjectEntries(
+  projectId: string,
+  paths: string[],
+): Promise<ProjectFileMutationResult> {
+  return invoke('delete_project_entries', { projectId, paths })
+}
+
+/**
+ * Uploads local files and folders from this PC into a project's working directory.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string[]} localPaths - Absolute paths on this PC.
+ * @param {string} dest - Destination folder relative path; empty for the root.
+ * @param {boolean} [overwrite=false] - Replace conflicting destination entries when true.
+ * @returns {Promise<ProjectFileMutationResult>} Uploaded destination relative paths and summary.
+ */
+export function uploadProjectPaths(
+  projectId: string,
+  localPaths: string[],
+  dest: string,
+  overwrite = false,
+): Promise<ProjectFileMutationResult> {
+  return invoke('upload_project_paths', {
+    projectId,
+    localPaths,
+    dest: dest || null,
+    overwrite,
+  })
+}
+
+/**
+ * Downloads working-directory files and folders to a folder on this PC.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string[]} paths - Relative working-directory paths to download.
+ * @param {string} localDir - Destination folder on this PC.
+ * @param {boolean} [overwrite=false] - Replace conflicting local entries when true.
+ * @returns {Promise<ProjectFileMutationResult>} Downloaded relative paths and summary.
+ */
+export function downloadProjectPaths(
+  projectId: string,
+  paths: string[],
+  localDir: string,
+  overwrite = false,
+): Promise<ProjectFileMutationResult> {
+  return invoke('download_project_paths', { projectId, paths, localDir, overwrite })
+}
+
+/**
+ * Stages selected working-directory entries as local paths for native drag-out.
+ *
+ * @param {string} projectId - Project identifier.
+ * @param {string[]} paths - Relative working-directory paths to drag out.
+ * @returns {Promise<ProjectFileDragOut>} Local absolute paths ready for native drag.
+ */
+export function prepareProjectDragOut(projectId: string, paths: string[]): Promise<ProjectFileDragOut> {
+  return invoke('prepare_project_drag_out', { projectId, paths })
 }
 
 /**

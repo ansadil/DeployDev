@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default capabilities for the DeployDev main window",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-destroy", "dialog:default"]
+  "permissions": ["core:default", "core:window:allow-destroy", "dialog:default", "drag:default"]
 }

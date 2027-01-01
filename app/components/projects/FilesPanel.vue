@@ -1,18 +1,19 @@
 <script setup lang="ts">
 /**
- * @file Project working directory file browser: lazy tree and folder grid/list.
+ * @file Project working directory file manager: lazy tree, folder grid/list and file operations.
  *
- * Reads folders and files under a project's working directory on its target
- * host through the project file commands. The left tree expands folders on
- * demand, the right pane shows the selected folder as a card grid or detail
- * list with filtering, hidden-file toggle and read-only text previews.
+ * Browses and mutates folders and files under a project's working directory on
+ * its target host. Supports upload, download, rename, move, delete, pointer
+ * drag within the working directory, OS drops from this PC and native drag-out
+ * back to the desktop, plus read-only text previews.
  *
  * @module components/projects/FilesPanel
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T06:58:20Z
+ * @lastModified 2027-01-01T14:10:00Z
  *
  * @changelog
+ *   - 2027-01-01T14:10:00Z | by AI Agent | Turned the read-only browser into a full file manager with upload, move, rename, delete and drag-and-drop
  *   - 2026-12-31T06:58:20Z | by AI Agent | Created project working directory browser with lazy tree, grid/list views, filtering, hidden files toggle and read-only file previews
  */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -22,6 +23,8 @@ import {
   mdiChevronDown,
   mdiChevronRight,
   mdiContentCopy,
+  mdiDeleteOutline,
+  mdiDownload,
   mdiEyeOffOutline,
   mdiEyeOutline,
   mdiFileCodeOutline,
@@ -34,18 +37,25 @@ import {
   mdiFilePdfBox,
   mdiFileTreeOutline,
   mdiFileVideoOutline,
+  mdiFolderDownloadOutline,
+  mdiFolderMoveOutline,
   mdiFolderOpenOutline,
   mdiFolderOutline,
+  mdiFolderPlusOutline,
+  mdiFolderUploadOutline,
   mdiLanguageMarkdownOutline,
   mdiLinkVariant,
   mdiMagnify,
+  mdiPencilOutline,
   mdiRefresh,
+  mdiUpload,
   mdiViewGridOutline,
   mdiViewListOutline,
   mdiZipBoxOutline,
 } from '@mdi/js'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
+import { useProjectFileManager } from '@/composables/useProjectFileManager'
 import * as api from '@/lib/api'
 import { formatBytes, timeAgo } from '@/lib/format'
 import type { Project, ProjectFileEntry, ProjectFilePreview } from '@/lib/types'
@@ -293,6 +303,34 @@ const visibleSummary = computed(() => {
   return `${dirs} folder${dirs === 1 ? '' : 's'} · ${files} file${files === 1 ? '' : 's'}`
 })
 
+/** Active project as a computed ref for the file manager composable. */
+const projectRef = computed(() => props.project)
+
+const managerState = useProjectFileManager({
+  project: projectRef,
+  currentPath,
+  visibleEntries: filteredEntries,
+  refresh,
+})
+const {
+  selectedCount,
+  singleSelection,
+  primarySelection,
+  busy: managerBusy,
+  dropTarget,
+  osDragActive,
+  menuOpen,
+  menuX,
+  menuY,
+  newFolderOpen,
+  newFolderName,
+  renameOpen,
+  renameName,
+  moveOpen,
+  moveDest,
+} = managerState
+const manager = managerState
+
 /**
  * Converts an unknown thrown value into readable text.
  *
@@ -387,6 +425,7 @@ async function init(): Promise<void> {
   previewError.value = ''
   previewLoading.value = false
   copied.value = false
+  manager.clearSelection()
   expanded[''] = true
   await loadFolder('', true)
   if (seq === loadSeq) initialized.value = true
@@ -429,6 +468,7 @@ function toggleExpand(entry: ProjectFileEntry): void {
 function openFolder(rel: string): void {
   currentPath.value = rel
   query.value = ''
+  manager.clearSelection()
   expanded[''] = true
   let acc = ''
   for (const part of rel.split('/').filter(Boolean)) {
@@ -442,7 +482,7 @@ function openFolder(rel: string): void {
 /**
  * Opens a folder in the grid/list pane or previews a file in the modal.
  *
- * @param {ProjectFileEntry} entry - Entry clicked in the grid or list.
+ * @param {ProjectFileEntry} entry - Entry opened from the grid, list or context menu.
  * @returns {void}
  */
 function openEntry(entry: ProjectFileEntry): void {
@@ -460,6 +500,8 @@ function openEntry(entry: ProjectFileEntry): void {
  * @returns {void}
  */
 function handleTreeEntry(entry: ProjectFileEntry): void {
+  if (manager.consumeSuppressedClick()) return
+  manager.selectOnly(entry)
   if (entry.isDir) {
     openFolder(entry.path)
     return
@@ -467,6 +509,31 @@ function handleTreeEntry(entry: ProjectFileEntry): void {
   const parent = parentOf(entry.path)
   if (parent !== currentPath.value) openFolder(parent)
   void openPreview(entry)
+}
+
+/**
+ * Selects an entry from a click in the grid or list.
+ *
+ * @param {ProjectFileEntry} entry - Clicked entry.
+ * @param {MouseEvent} event - Click event.
+ * @returns {void}
+ */
+function onEntryClick(entry: ProjectFileEntry, event: MouseEvent): void {
+  manager.selectEntry(entry, event)
+}
+
+/**
+ * Opens the selected context-menu entry.
+ *
+ * @returns {void}
+ */
+function openSelected(): void {
+  const path = primarySelection.value
+  const entry =
+    filteredEntries.value.find((item) => item.path === path) ??
+    currentFolder.value?.entries.find((item) => item.path === path)
+  if (entry) openEntry(entry)
+  manager.closeMenu()
 }
 
 /**
@@ -606,6 +673,20 @@ function formatWhen(ms: number | null): string {
   return timeAgo(new Date(ms).toISOString())
 }
 
+/**
+ * Tailwind classes for a selectable entry, including selection and drop-target state.
+ *
+ * @param {ProjectFileEntry} entry - Folder or file entry.
+ * @returns {string} Combined class names.
+ */
+function entryClass(entry: ProjectFileEntry): string {
+  const selected = manager.isSelected(entry.path)
+  const drop = entry.isDir && dropTarget.value === entry.path
+  if (drop) return 'accent-ring bg-white/10'
+  if (selected) return 'bg-white/10 ring-1 ring-white/20'
+  return ''
+}
+
 watch(
   () => `${props.project.id}|${props.project.hostId}|${props.project.workDir}`,
   () => {
@@ -622,7 +703,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)]">
+  <div class="relative grid grid-cols-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)]">
+    <div
+      v-if="osDragActive"
+      class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl border border-dashed border-white/30 bg-slate-950/55"
+    >
+      <p class="rounded-xl bg-black/40 px-4 py-2 text-sm font-semibold text-white">
+        Drop files or folders to upload into
+        {{ dropTarget === '' || dropTarget === null ? rootLabel : dropTarget }}
+      </p>
+    </div>
+
     <!-- Directory tree -->
     <aside
       class="glass-soft flex h-[340px] flex-col p-3.5 xl:h-[calc(100vh-310px)] xl:max-h-[760px] xl:min-h-[430px]"
@@ -635,7 +726,7 @@ onBeforeUnmount(() => {
         <button
           class="btn btn-ghost btn-sm"
           type="button"
-          :disabled="!initialized || !!currentFolder?.loading"
+          :disabled="!initialized || !!currentFolder?.loading || managerBusy"
           title="Reload the root and all expanded folders"
           @click="refresh"
         >
@@ -646,15 +737,19 @@ onBeforeUnmount(() => {
       <p class="mt-1 text-[11.5px] leading-relaxed text-slate-400">
         Working directory on
         <span class="font-semibold text-slate-200">{{ targetHostLabel }}</span>
-        . Expand folders to browse, click a file to preview it.
+        . Drag items between folders, drop files from this PC, or drag them back out.
       </p>
 
       <div class="scroll-area -mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
         <!-- Working directory root -->
         <button
           class="flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[12px] transition"
-          :class="currentPath === '' ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.05]'"
+          :class="[
+            currentPath === '' ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.05]',
+            dropTarget === '' ? 'accent-ring' : '',
+          ]"
           type="button"
+          data-drop-path=""
           :title="rootResolved || project.workDir"
           @click="openFolder('')"
         >
@@ -677,8 +772,16 @@ onBeforeUnmount(() => {
           <div
             v-else
             class="flex items-center gap-0.5 rounded-lg pr-1.5 text-[12px] transition"
-            :class="currentPath === row.entry.path ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.045]'"
+            :class="[
+              currentPath === row.entry.path || manager.isSelected(row.entry.path)
+                ? 'bg-white/10 text-white'
+                : 'text-slate-300 hover:bg-white/[0.045]',
+              row.entry.isDir && dropTarget === row.entry.path ? 'accent-ring' : '',
+            ]"
             :style="{ paddingLeft: `${4 + row.depth * 14}px` }"
+            :data-drop-path="row.entry.isDir ? row.entry.path : parentOf(row.entry.path)"
+            @pointerdown="manager.onPointerDown(row.entry, $event)"
+            @contextmenu="manager.openMenu($event, row.entry)"
           >
             <button
               v-if="row.entry.isDir"
@@ -736,6 +839,7 @@ onBeforeUnmount(() => {
     <!-- Folder contents -->
     <section
       class="glass-soft flex min-h-[420px] min-w-0 flex-col p-4 xl:h-[calc(100vh-310px)] xl:max-h-[760px]"
+      :data-drop-path="currentPath"
     >
       <!-- Breadcrumbs + refresh -->
       <div class="flex flex-wrap items-center gap-2">
@@ -744,12 +848,12 @@ onBeforeUnmount(() => {
             <MdiIcon v-if="idx > 0" :path="mdiChevronRight" :size="14" class="flex-none text-slate-600" />
             <button
               class="max-w-[190px] cursor-pointer truncate rounded-lg px-1.5 py-1 text-[12px] font-semibold transition"
-              :class="
-                idx === breadcrumbs.length - 1
-                  ? 'bg-white/8 text-white'
-                  : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
-              "
+              :class="[
+                idx === breadcrumbs.length - 1 ? 'bg-white/8 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
+                dropTarget === crumb.path ? 'accent-ring' : '',
+              ]"
               type="button"
+              :data-drop-path="crumb.path"
               :title="crumb.path || rootLabel"
               @click="openFolder(crumb.path)"
             >
@@ -760,7 +864,7 @@ onBeforeUnmount(() => {
         <button
           class="btn btn-sm"
           type="button"
-          :disabled="!!currentFolder?.loading"
+          :disabled="!!currentFolder?.loading || managerBusy"
           title="Refresh this folder and expanded tree nodes"
           @click="refresh"
         >
@@ -774,6 +878,65 @@ onBeforeUnmount(() => {
       >
         {{ currentFolder?.resolvedPath || project.workDir }}
       </p>
+
+      <!-- File manager actions -->
+      <div class="mt-3 flex flex-wrap items-center gap-1.5">
+        <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.promptNewFolder">
+          <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
+          New folder
+        </button>
+        <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFiles">
+          <MdiIcon :path="mdiUpload" :size="14" />
+          Upload files
+        </button>
+        <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFolders">
+          <MdiIcon :path="mdiFolderUploadOutline" :size="14" />
+          Upload folder
+        </button>
+        <button
+          class="btn btn-sm"
+          type="button"
+          :disabled="managerBusy || selectedCount === 0"
+          @click="manager.downloadSelected"
+        >
+          <MdiIcon :path="mdiDownload" :size="14" />
+          Download
+        </button>
+        <button
+          class="btn btn-sm"
+          type="button"
+          :disabled="managerBusy || !singleSelection"
+          @click="manager.promptRename"
+        >
+          <MdiIcon :path="mdiPencilOutline" :size="14" />
+          Rename
+        </button>
+        <button
+          class="btn btn-sm"
+          type="button"
+          :disabled="managerBusy || selectedCount === 0"
+          @click="manager.promptMove"
+        >
+          <MdiIcon :path="mdiFolderMoveOutline" :size="14" />
+          Move
+        </button>
+        <button
+          class="btn btn-danger btn-sm"
+          type="button"
+          :disabled="managerBusy || selectedCount === 0"
+          @click="manager.deleteSelected"
+        >
+          <MdiIcon :path="mdiDeleteOutline" :size="14" />
+          Delete
+        </button>
+        <span v-if="managerBusy" class="accent-text ml-1 flex items-center gap-1 text-[11px]">
+          <MdiIcon :path="mdiRefresh" :size="12" class="spin" />
+          Working...
+        </span>
+        <span v-else-if="selectedCount" class="ml-1 text-[11px] text-slate-500">
+          {{ selectedCount }} selected
+        </span>
+      </div>
 
       <!-- Filters and view controls -->
       <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -838,7 +1001,11 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <div class="scroll-area mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+      <div
+        class="scroll-area mt-3 min-h-0 flex-1 overflow-y-auto pr-1"
+        @click.self="manager.clearSelection"
+        @contextmenu="manager.openMenu($event)"
+      >
         <!-- Initial load or first navigation into a folder -->
         <div
           v-if="!currentFolder || (currentFolder.loading && !currentFolder.loaded)"
@@ -875,20 +1042,30 @@ onBeforeUnmount(() => {
           <MdiIcon :path="mdiFileTreeOutline" :size="28" class="text-slate-500" />
           <p class="text-sm font-semibold text-slate-200">Working directory not created on the host yet</p>
           <p class="max-w-lg text-xs leading-relaxed text-slate-400">
-            Deploy the project once to write its compose files to the host, then refresh this browser.
+            Create a folder, upload files, or drop files from this PC to create it. Deploying the project also writes compose files here.
           </p>
           <p class="mono max-w-full break-all rounded-lg bg-black/25 px-2.5 py-1.5 text-[11px] text-slate-400">
             {{ currentFolder.resolvedPath || project.workDir }}
           </p>
-          <button
-            class="btn btn-sm mt-1"
-            type="button"
-            :disabled="currentFolder.loading"
-            @click="loadFolder('', true)"
-          >
-            <MdiIcon :path="mdiRefresh" :size="14" :class="{ spin: currentFolder.loading }" />
-            Check again
-          </button>
+          <div class="mt-1 flex flex-wrap justify-center gap-2">
+            <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.promptNewFolder">
+              <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
+              New folder
+            </button>
+            <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFiles">
+              <MdiIcon :path="mdiUpload" :size="14" />
+              Upload files
+            </button>
+            <button
+              class="btn btn-sm"
+              type="button"
+              :disabled="currentFolder.loading"
+              @click="loadFolder('', true)"
+            >
+              <MdiIcon :path="mdiRefresh" :size="14" :class="{ spin: currentFolder.loading }" />
+              Check again
+            </button>
+          </div>
         </div>
 
         <!-- Subfolder disappeared -->
@@ -944,8 +1121,18 @@ onBeforeUnmount(() => {
             <MdiIcon :path="mdiFolderOpenOutline" :size="28" class="text-slate-500" />
             <p class="text-sm font-semibold text-slate-200">This folder is empty</p>
             <p class="max-w-md text-xs leading-relaxed text-slate-400">
-              Nothing has been written here on the host yet.
+              Drop files or folders here, or use Upload to copy them from this PC.
             </p>
+            <div class="mt-1 flex flex-wrap justify-center gap-2">
+              <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.promptNewFolder">
+                <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
+                New folder
+              </button>
+              <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFiles">
+                <MdiIcon :path="mdiUpload" :size="14" />
+                Upload files
+              </button>
+            </div>
           </template>
         </div>
 
@@ -958,9 +1145,14 @@ onBeforeUnmount(() => {
             v-for="entry in filteredEntries"
             :key="entry.path"
             class="glass-inset glass-hover group flex min-w-0 cursor-pointer flex-col items-start gap-2 p-3 text-left"
+            :class="entryClass(entry)"
             type="button"
+            :data-drop-path="entry.isDir ? entry.path : currentPath"
             :title="entry.path"
-            @click="openEntry(entry)"
+            @click="onEntryClick(entry, $event)"
+            @dblclick="openEntry(entry)"
+            @pointerdown="manager.onPointerDown(entry, $event)"
+            @contextmenu="manager.openMenu($event, entry)"
           >
             <div class="flex w-full items-start justify-between gap-2">
               <MdiIcon :path="iconFor(entry)" :size="26" :class="iconClass(entry)" />
@@ -1000,9 +1192,14 @@ onBeforeUnmount(() => {
             v-for="entry in filteredEntries"
             :key="entry.path"
             class="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_90px_110px] items-center gap-3 border-b border-white/[0.04] px-3 py-2 text-left transition last:border-b-0 hover:bg-white/[0.05]"
+            :class="entryClass(entry)"
             type="button"
+            :data-drop-path="entry.isDir ? entry.path : currentPath"
             :title="entry.path"
-            @click="openEntry(entry)"
+            @click="onEntryClick(entry, $event)"
+            @dblclick="openEntry(entry)"
+            @pointerdown="manager.onPointerDown(entry, $event)"
+            @contextmenu="manager.openMenu($event, entry)"
           >
             <span class="flex min-w-0 items-center gap-2">
               <MdiIcon :path="iconFor(entry)" :size="18" :class="iconClass(entry)" class="flex-none" />
@@ -1019,6 +1216,154 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
+
+    <!-- Context menu -->
+    <div
+      v-if="menuOpen"
+      class="glass fixed z-40 min-w-[180px] p-1.5 shadow-xl"
+      :style="{ left: `${menuX}px`, top: `${menuY}px` }"
+      @click.stop
+    >
+      <button
+        v-if="singleSelection"
+        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10"
+        type="button"
+        @click="openSelected"
+      >
+        <MdiIcon :path="mdiFolderOpenOutline" :size="14" />
+        Open
+      </button>
+      <button
+        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10"
+        type="button"
+        @click="manager.promptNewFolder"
+      >
+        <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
+        New folder
+      </button>
+      <button
+        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
+        type="button"
+        :disabled="selectedCount === 0"
+        @click="manager.downloadSelected"
+      >
+        <MdiIcon :path="mdiFolderDownloadOutline" :size="14" />
+        Download
+      </button>
+      <button
+        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
+        type="button"
+        :disabled="!singleSelection"
+        @click="manager.promptRename"
+      >
+        <MdiIcon :path="mdiPencilOutline" :size="14" />
+        Rename
+      </button>
+      <button
+        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
+        type="button"
+        :disabled="selectedCount === 0"
+        @click="manager.promptMove"
+      >
+        <MdiIcon :path="mdiFolderMoveOutline" :size="14" />
+        Move
+      </button>
+      <button
+        class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-rose-200 hover:bg-white/10 disabled:opacity-40"
+        type="button"
+        :disabled="selectedCount === 0"
+        @click="manager.deleteSelected"
+      >
+        <MdiIcon :path="mdiDeleteOutline" :size="14" />
+        Delete
+      </button>
+    </div>
+
+    <!-- New folder -->
+    <BaseModal
+      :open="newFolderOpen"
+      title="New folder"
+      :subtitle="currentPath || rootLabel"
+      :icon="mdiFolderPlusOutline"
+      width="max-w-md"
+      @close="newFolderOpen = false"
+    >
+      <label class="label">Folder name</label>
+      <input
+        v-model="newFolderName"
+        class="input"
+        type="text"
+        @keydown.enter="manager.createFolder"
+      />
+      <template #footer>
+        <button class="btn btn-sm" type="button" @click="newFolderOpen = false">Cancel</button>
+        <button class="btn btn-primary btn-sm" type="button" :disabled="managerBusy" @click="manager.createFolder">
+          Create
+        </button>
+      </template>
+    </BaseModal>
+
+    <!-- Rename -->
+    <BaseModal
+      :open="renameOpen"
+      title="Rename"
+      :subtitle="primarySelection"
+      :icon="mdiPencilOutline"
+      width="max-w-md"
+      @close="renameOpen = false"
+    >
+      <label class="label">New name</label>
+      <input
+        v-model="renameName"
+        class="input"
+        type="text"
+        @keydown.enter="manager.renameSelected"
+      />
+      <template #footer>
+        <button class="btn btn-sm" type="button" @click="renameOpen = false">Cancel</button>
+        <button class="btn btn-primary btn-sm" type="button" :disabled="managerBusy" @click="manager.renameSelected">
+          Rename
+        </button>
+      </template>
+    </BaseModal>
+
+    <!-- Move -->
+    <BaseModal
+      :open="moveOpen"
+      title="Move"
+      :subtitle="`${selectedCount} selected`"
+      :icon="mdiFolderMoveOutline"
+      width="max-w-md"
+      @close="moveOpen = false"
+    >
+      <label class="label">Destination folder</label>
+      <input
+        v-model="moveDest"
+        class="input mono"
+        type="text"
+        placeholder="Leave blank for the working directory root"
+        @keydown.enter="manager.moveSelected()"
+      />
+      <p class="field-hint">Use a path relative to the working directory, or leave blank for the root.</p>
+      <div class="mt-2 flex flex-wrap gap-1.5">
+        <button class="btn btn-sm" type="button" @click="moveDest = ''">Root</button>
+        <button
+          v-if="currentPath"
+          class="btn btn-sm"
+          type="button"
+          @click="moveDest = parentOf(currentPath)"
+        >
+          Parent folder
+        </button>
+        <button class="btn btn-sm" type="button" @click="moveDest = currentPath">Current folder</button>
+      </div>
+      <template #footer>
+        <button class="btn btn-sm" type="button" @click="moveOpen = false">Cancel</button>
+        <button class="btn btn-primary btn-sm" type="button" :disabled="managerBusy" @click="manager.moveSelected()">
+          Move
+        </button>
+      </template>
+    </BaseModal>
 
     <!-- Read-only file preview -->
     <BaseModal
@@ -1102,3 +1447,4 @@ onBeforeUnmount(() => {
     </BaseModal>
   </div>
 </template>
+

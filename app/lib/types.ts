@@ -7,9 +7,11 @@
  * @module lib/types
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T06:58:20Z
+ * @lastModified 2027-01-01T13:58:00Z
  *
  * @changelog
+ *   - 2027-01-01T13:58:00Z | by AI Agent | Added drag-out preview icon path to the project file drag-out payload
+ *   - 2027-01-01T13:55:00Z | by AI Agent | Added project file manager mutation and drag-out interfaces
  *   - 2026-12-31T06:58:20Z | by AI Agent | Added project file browser listing, entry and preview interfaces for host working directory browsing
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState interface for app lock status and unlock gating
@@ -333,6 +335,22 @@ export interface ProjectFilePreview {
   truncated: boolean
   /** Full size of the file in bytes. */
   size: number
+}
+
+/** Result of a project working-directory mutation. */
+export interface ProjectFileMutationResult {
+  /** Relative paths affected by the operation. */
+  paths: string[]
+  /** Short success summary for the UI. */
+  message: string
+}
+
+/** Local filesystem paths prepared for native drag-out to this PC. */
+export interface ProjectFileDragOut {
+  /** Absolute local paths that the desktop can drop as real files or folders. */
+  localPaths: string[]
+  /** Absolute local path of the preview icon used by native drag-out. */
+  iconPath: string
 }
 
 /** Live project status returned by compose ps. */

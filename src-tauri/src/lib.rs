@@ -7,9 +7,12 @@
 //! @module lib
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T06:58:20Z
+//! @lastModified 2027-01-01T14:39:28Z
 //!
 //! @changelog
+//!   - 2027-01-01T14:39:28Z | by AI Agent | Disabled the native WebView2 context menu and DevTools inspector on Windows
+//!   - 2027-01-01T13:58:00Z | by AI Agent | Registered the native drag-out plugin used to drop working directory files onto this PC
+//!   - 2027-01-01T13:50:00Z | by AI Agent | Registered project file manager mutation commands and enabled the application data directory for drag-out staging
 //!   - 2026-12-31T06:58:20Z | by AI Agent | Added the project_files module and registered project working directory listing and preview commands
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state to AppState and registered app lock commands that start the session locked when a password is configured
@@ -48,7 +51,6 @@ pub struct AppState {
     /// Active cancellation tokens keyed by frontend operation id.
     pub ops: Mutex<HashMap<String, CancellationToken>>,
     /// Application data directory.
-    #[allow(dead_code)]
     pub data_dir: PathBuf,
     /// Whether the current session is locked behind the app password.
     pub locked: AtomicBool,
@@ -88,12 +90,34 @@ pub fn finish_op(state: &AppState, op_id: &str) {
     }
 }
 
+/// Disables the native WebView2 context menu and DevTools inspector.
+///
+/// Debug builds still receive DevTools from Tauri unless WebView2 settings
+/// turn them off after the window exists.
+///
+/// @param {tauri::Webview} webview - Loaded application webview.
+/// @returns {void}
+#[cfg(windows)]
+fn lock_webview_shell(webview: &tauri::Webview) {
+    let _ = webview.with_webview(|platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else {
+            return;
+        };
+        let Ok(settings) = core.Settings() else {
+            return;
+        };
+        let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        let _ = settings.SetAreDevToolsEnabled(false);
+    });
+}
+
 /// Starts the Tauri application with all backend commands registered.
 ///
 /// @returns {void} Blocks until the application exits.
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_drag::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -109,6 +133,10 @@ pub fn run() {
                 locked: AtomicBool::new(lock_enabled),
             });
             Ok(())
+        })
+        .on_page_load(|webview, _payload| {
+            #[cfg(windows)]
+            lock_webview_shell(webview);
         })
         .invoke_handler(tauri::generate_handler![
             docker::cancel_operation,
@@ -158,6 +186,13 @@ pub fn run() {
             deploy::list_recent_deployments,
             project_files::list_project_files,
             project_files::read_project_file,
+            project_files::create_project_folder,
+            project_files::rename_project_entry,
+            project_files::move_project_entries,
+            project_files::delete_project_entries,
+            project_files::upload_project_paths,
+            project_files::download_project_paths,
+            project_files::prepare_project_drag_out,
             deploy::list_stacks,
             deploy::save_stack,
             deploy::delete_stack,

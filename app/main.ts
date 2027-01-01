@@ -7,9 +7,10 @@
  * @module main
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2027-01-01T14:39:28Z
  *
  * @changelog
+ *   - 2027-01-01T14:39:28Z | by AI Agent | Installed the shell lock so the native context menu and inspect shortcuts stay hidden
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Created Vue bootstrap with Pinia, router and local font imports
  */
@@ -19,6 +20,7 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import './assets/css/main.css'
 import App from './App.vue'
+import { installShellLock } from './lib/shellLock'
 import { router } from './router'
 
 /**
@@ -27,6 +29,7 @@ import { router } from './router'
  * @returns {void}
  */
 function bootstrap(): void {
+  installShellLock()
   const app = createApp(App)
   app.use(createPinia())
   app.use(router)

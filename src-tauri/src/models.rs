@@ -6,9 +6,10 @@
 //! @module models
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T06:58:20Z
+//! @lastModified 2027-01-01T13:50:00Z
 //!
 //! @changelog
+//!   - 2027-01-01T13:50:00Z | by AI Agent | Added project file manager mutation and drag-out DTOs
 //!   - 2026-12-31T06:58:20Z | by AI Agent | Added project file browser DTOs for folder listings, entries and bounded read-only file previews
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState model exposing whether app lock is enabled and currently locked
@@ -455,6 +456,26 @@ pub struct ProjectFilePreview {
     pub truncated: bool,
     /// Full size of the file in bytes.
     pub size: u64,
+}
+
+/// Result of a project working-directory mutation.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFileMutationResult {
+    /// Relative paths affected by the operation.
+    pub paths: Vec<String>,
+    /// Short success summary for the UI.
+    pub message: String,
+}
+
+/// Local filesystem paths prepared for native drag-out to this PC.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFileDragOut {
+    /// Absolute local paths that the desktop can drop as real files or folders.
+    pub local_paths: Vec<String>,
+    /// Absolute local path of the preview icon used by native drag-out.
+    pub icon_path: String,
 }
 
 /// A managed or discovered compose stack on a host.

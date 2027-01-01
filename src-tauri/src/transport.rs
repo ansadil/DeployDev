@@ -4,13 +4,16 @@
 //! machine (spawning the `docker` CLI) or on a remote host over SSH (russh).
 //! Supports streamed output through Tauri channels, cooperative cancellation
 //! tokens, SFTP file transfer and trust-on-first-use SSH host key pinning.
+//! File manager helpers create, rename, delete and recursively copy paths on
+//! local hosts or remote hosts over SSH/SFTP.
 //!
 //! @module transport
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T06:58:20Z
+//! @lastModified 2027-01-01T13:45:00Z
 //!
 //! @changelog
+//!   - 2027-01-01T13:45:00Z | by AI Agent | Added local and SSH/SFTP mkdir, rename, recursive delete and recursive upload/download helpers for the project file manager
 //!   - 2026-12-31T06:58:20Z | by AI Agent | Added local and SFTP directory listing plus bounded file prefix reads for the project working directory browser
 //!   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Added binary SFTP upload/download and remote cleanup helpers for Docker image archive import and export
 //!   - 2026-12-30T23:09:00Z | by Eng.Adel Agent | Added pooled reusable SSH sessions with channel limits, automatic stale-session reconnect and host-change invalidation so remote Docker commands stop reconnecting every call
@@ -30,7 +33,7 @@ use russh_sftp::protocol::{OpenFlags, StatusCode};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -1565,4 +1568,660 @@ pub async fn read_file_prefix(
         truncated,
         size: meta.size,
     })
+}
+
+/// Existence and type of one path on a host.
+#[derive(Debug, Clone)]
+pub struct HostPathInfo {
+    /// True when the path exists or is a dangling symbolic link.
+    pub exists: bool,
+    /// True when the path is a directory or a link that resolves to a directory.
+    pub is_dir: bool,
+    /// True when the path itself is a symbolic link.
+    pub is_symlink: bool,
+}
+
+/// Returns the last path segment used as a file or folder name.
+///
+/// @param {string} path - Host or local path.
+/// @returns {string} Final name, or the original path when no separator exists.
+pub fn path_name(path: &str) -> String {
+    path.trim()
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+        .to_string()
+}
+
+/// Resolves a host path to an absolute path, expanding a leading `~`.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - Absolute, relative or `~` path.
+/// @returns {Promise<string>} Absolute path on the target host.
+/// @throws {AppError} When a remote home directory cannot be resolved.
+pub async fn resolve_host_path(rt: &HostRuntime, path: &str) -> Result<String, AppError> {
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        let resolved = if target.is_absolute() {
+            target
+        } else {
+            std::env::current_dir()
+                .map(|cwd| cwd.join(&target))
+                .unwrap_or(target)
+        };
+        return Ok(resolved.to_string_lossy().into_owned());
+    }
+    let lease = ssh_lease(rt).await?;
+    resolve_remote_path(&lease.handle, path).await
+}
+
+/// Inspects whether a host path exists and whether it is a directory or symlink.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - Absolute, relative or `~` path.
+/// @returns {Promise<HostPathInfo>} Existence, directory and symlink flags.
+/// @throws {AppError} When the host cannot be reached.
+pub async fn inspect_path(rt: &HostRuntime, path: &str) -> Result<HostPathInfo, AppError> {
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        match tokio::fs::symlink_metadata(&target).await {
+            Ok(link_meta) => {
+                let is_symlink = link_meta.file_type().is_symlink();
+                let is_dir = if is_symlink {
+                    tokio::fs::metadata(&target)
+                        .await
+                        .map(|meta| meta.is_dir())
+                        .unwrap_or(false)
+                } else {
+                    link_meta.is_dir()
+                };
+                return Ok(HostPathInfo {
+                    exists: true,
+                    is_dir,
+                    is_symlink,
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(HostPathInfo {
+                    exists: false,
+                    is_dir: false,
+                    is_symlink: false,
+                });
+            }
+            Err(e) => {
+                return Err(AppError::Message(format!(
+                    "Could not inspect {}: {e}",
+                    target.display()
+                )));
+            }
+        }
+    }
+
+    let full = resolve_host_path(rt, path).await?;
+    let lease = ssh_lease(rt).await?;
+    let quoted = sh_path(&full);
+    let command = format!(
+        "if [ ! -e {quoted} ] && [ ! -L {quoted} ]; then echo missing; elif [ -L {quoted} ]; then if [ -d {quoted} ]; then echo symlink-dir; else echo symlink-file; fi; elif [ -d {quoted} ]; then echo dir; else echo file; fi"
+    );
+    let res = ssh_exec_capture(&lease.handle, &command).await?;
+    if res.exit_code != 0 {
+        return Err(AppError::Message(format!(
+            "Could not inspect remote path {full}: {}",
+            res.stderr.trim()
+        )));
+    }
+    match res.stdout.trim() {
+        "missing" => Ok(HostPathInfo {
+            exists: false,
+            is_dir: false,
+            is_symlink: false,
+        }),
+        "dir" => Ok(HostPathInfo {
+            exists: true,
+            is_dir: true,
+            is_symlink: false,
+        }),
+        "file" => Ok(HostPathInfo {
+            exists: true,
+            is_dir: false,
+            is_symlink: false,
+        }),
+        "symlink-dir" => Ok(HostPathInfo {
+            exists: true,
+            is_dir: true,
+            is_symlink: true,
+        }),
+        "symlink-file" => Ok(HostPathInfo {
+            exists: true,
+            is_dir: false,
+            is_symlink: true,
+        }),
+        other => Err(AppError::Message(format!(
+            "Could not inspect remote path {full}: unexpected result {other}"
+        ))),
+    }
+}
+
+/// Creates a directory and any missing parents on the target host.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - Directory path to create.
+/// @returns {Promise<void>} Resolves when the directory exists.
+/// @throws {AppError} When the directory cannot be created.
+pub async fn mkdir_all(rt: &HostRuntime, path: &str) -> Result<(), AppError> {
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        tokio::fs::create_dir_all(&target).await.map_err(|e| {
+            AppError::Message(format!("Could not create directory {}: {e}", target.display()))
+        })?;
+        return Ok(());
+    }
+    let full = resolve_host_path(rt, path).await?;
+    let lease = ssh_lease(rt).await?;
+    let command = format!("mkdir -p -- {}", sh_path(&full));
+    let res = ssh_exec_capture(&lease.handle, &command).await?;
+    if res.exit_code != 0 {
+        return Err(AppError::Message(format!(
+            "Could not create remote directory {full}: {}",
+            res.stderr.trim()
+        )));
+    }
+    Ok(())
+}
+
+/// Ensures the parent directory of a host path exists.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - File or folder path whose parent should exist.
+/// @returns {Promise<void>} Resolves when the parent directory exists.
+/// @throws {AppError} When the parent cannot be created.
+pub async fn ensure_parent_dir(rt: &HostRuntime, path: &str) -> Result<(), AppError> {
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        if let Some(parent) = target.parent() {
+            if !parent.as_os_str().is_empty() {
+                tokio::fs::create_dir_all(parent).await.map_err(|e| {
+                    AppError::Message(format!(
+                        "Could not create directory {}: {e}",
+                        parent.display()
+                    ))
+                })?;
+            }
+        }
+        return Ok(());
+    }
+    let full = resolve_host_path(rt, path).await?;
+    let parent = parent_remote(&full);
+    if parent != "." && !parent.is_empty() {
+        mkdir_all(rt, &parent).await?;
+    }
+    Ok(())
+}
+
+/// Renames or moves a file or folder on the target host.
+///
+/// Creates the destination parent directory when needed. The destination must
+/// not already exist; callers that want overwrite should remove it first.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} from - Existing source path.
+/// @param {string} to - Destination path.
+/// @returns {Promise<void>} Resolves when the rename succeeds.
+/// @throws {AppError} When the source is missing or the destination is occupied.
+pub async fn rename_path(rt: &HostRuntime, from: &str, to: &str) -> Result<(), AppError> {
+    let dest = inspect_path(rt, to).await?;
+    if dest.exists {
+        return Err(AppError::Message(format!(
+            "A file or folder named \"{}\" already exists",
+            path_name(to)
+        )));
+    }
+    ensure_parent_dir(rt, to).await?;
+    if rt.kind == "local" {
+        let source = expand_local_path(from);
+        let target = expand_local_path(to);
+        tokio::fs::rename(&source, &target).await.map_err(|e| {
+            AppError::Message(format!(
+                "Could not move {} to {}: {e}",
+                source.display(),
+                target.display()
+            ))
+        })?;
+        return Ok(());
+    }
+    let source = resolve_host_path(rt, from).await?;
+    let target = resolve_host_path(rt, to).await?;
+    let lease = ssh_lease(rt).await?;
+    let command = format!("mv -- {} {}", sh_path(&source), sh_path(&target));
+    let res = ssh_exec_capture(&lease.handle, &command).await?;
+    if res.exit_code != 0 {
+        return Err(AppError::Message(format!(
+            "Could not move remote path {source} to {target}: {}",
+            res.stderr.trim()
+        )));
+    }
+    Ok(())
+}
+
+/// Recursively deletes a file, folder or symbolic link on the target host.
+///
+/// Symbolic links are removed as links and are not followed. Missing paths are
+/// treated as already deleted.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} path - Path to delete.
+/// @returns {Promise<void>} Resolves when the path is gone.
+/// @throws {AppError} When deletion fails for a reason other than a missing path.
+pub async fn remove_path(rt: &HostRuntime, path: &str) -> Result<(), AppError> {
+    if rt.kind == "local" {
+        let target = expand_local_path(path);
+        match tokio::fs::symlink_metadata(&target).await {
+            Ok(meta) => {
+                let file_type = meta.file_type();
+                if file_type.is_symlink() {
+                    if meta.is_dir() {
+                        tokio::fs::remove_dir(&target).await.map_err(|e| {
+                            AppError::Message(format!("Could not remove {}: {e}", target.display()))
+                        })?;
+                    } else if let Err(e) = tokio::fs::remove_file(&target).await {
+                        tokio::fs::remove_dir(&target).await.map_err(|_| {
+                            AppError::Message(format!("Could not remove {}: {e}", target.display()))
+                        })?;
+                    }
+                } else if meta.is_dir() {
+                    tokio::fs::remove_dir_all(&target).await.map_err(|e| {
+                        AppError::Message(format!("Could not remove {}: {e}", target.display()))
+                    })?;
+                } else {
+                    tokio::fs::remove_file(&target).await.map_err(|e| {
+                        AppError::Message(format!("Could not remove {}: {e}", target.display()))
+                    })?;
+                }
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                return Err(AppError::Message(format!(
+                    "Could not inspect {}: {e}",
+                    target.display()
+                )));
+            }
+        }
+    }
+
+    let info = inspect_path(rt, path).await?;
+    if !info.exists {
+        return Ok(());
+    }
+    let full = resolve_host_path(rt, path).await?;
+    let lease = ssh_lease(rt).await?;
+    let command = format!("rm -rf -- {}", sh_path(&full));
+    let res = ssh_exec_capture(&lease.handle, &command).await?;
+    if res.exit_code != 0 {
+        return Err(AppError::Message(format!(
+            "Could not remove remote path {full}: {}",
+            res.stderr.trim()
+        )));
+    }
+    Ok(())
+}
+
+/// Recursively copies a local file or folder onto the target host.
+///
+/// Directory uploads merge into an existing destination folder and replace
+/// conflicting children when `overwrite` is true. Symbolic links are not
+/// followed when they point at directories.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} local_path - Source path on this PC.
+/// @param {string} host_path - Destination path on the target host.
+/// @param {boolean} overwrite - Replace conflicting destination files.
+/// @returns {Promise<void>} Resolves when the copy finishes.
+/// @throws {AppError} When a name conflict occurs or the copy fails.
+pub async fn upload_path(
+    rt: &HostRuntime,
+    local_path: &str,
+    host_path: &str,
+    overwrite: bool,
+) -> Result<(), AppError> {
+    let local = PathBuf::from(local_path.trim());
+    let meta = tokio::fs::symlink_metadata(&local).await.map_err(|e| {
+        AppError::Message(format!("Could not read {}: {e}", local.display()))
+    })?;
+    if meta.file_type().is_symlink() {
+        let followed = tokio::fs::metadata(&local).await.ok();
+        if followed.as_ref().map(|m| m.is_dir()).unwrap_or(false) {
+            return Ok(());
+        }
+    } else if meta.is_dir() {
+        return Box::pin(upload_local_dir(rt, &local, host_path, overwrite)).await;
+    }
+
+    let dest = inspect_path(rt, host_path).await?;
+    if dest.exists {
+        if dest.is_dir && !dest.is_symlink {
+            return Err(AppError::Message(format!(
+                "Cannot replace folder \"{}\" with a file",
+                path_name(host_path)
+            )));
+        }
+        if !overwrite {
+            return Err(AppError::Message(format!(
+                "A file or folder named \"{}\" already exists",
+                path_name(host_path)
+            )));
+        }
+        remove_path(rt, host_path).await?;
+    }
+    ensure_parent_dir(rt, host_path).await?;
+    upload_file(rt, local_path, host_path).await
+}
+
+/// Recursively uploads the children of a local directory onto the target host.
+///
+/// @private
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {Path} local - Local directory to copy.
+/// @param {string} host_path - Destination directory on the target host.
+/// @param {boolean} overwrite - Replace conflicting destination files.
+/// @returns {Promise<void>} Resolves when every child is copied.
+/// @throws {AppError} When a name conflict occurs or the copy fails.
+async fn upload_local_dir(
+    rt: &HostRuntime,
+    local: &Path,
+    host_path: &str,
+    overwrite: bool,
+) -> Result<(), AppError> {
+    let dest = inspect_path(rt, host_path).await?;
+    if dest.exists && !dest.is_dir {
+        if !overwrite {
+            return Err(AppError::Message(format!(
+                "A file or folder named \"{}\" already exists",
+                path_name(host_path)
+            )));
+        }
+        remove_path(rt, host_path).await?;
+    }
+    mkdir_all(rt, host_path).await?;
+    let mut reader = tokio::fs::read_dir(local).await.map_err(|e| {
+        AppError::Message(format!("Could not read directory {}: {e}", local.display()))
+    })?;
+    loop {
+        let entry = match reader.next_entry().await {
+            Ok(Some(entry)) => entry,
+            Ok(None) => break,
+            Err(e) => {
+                return Err(AppError::Message(format!(
+                    "Could not read directory {}: {e}",
+                    local.display()
+                )));
+            }
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let child_local = entry.path();
+        let child_host = if rt.kind == "local" {
+            PathBuf::from(host_path)
+                .join(&name)
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            join_remote(host_path, &name)
+        };
+        Box::pin(upload_path(
+            rt,
+            &child_local.to_string_lossy(),
+            &child_host,
+            overwrite,
+        ))
+        .await?;
+    }
+    Ok(())
+}
+
+/// Recursively copies a host file or folder onto this PC.
+///
+/// Directory downloads merge into an existing local folder and replace
+/// conflicting children when `overwrite` is true. Symbolic links that point at
+/// directories are skipped so a transfer cannot leave the selected tree.
+///
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} host_path - Source path on the target host.
+/// @param {string} local_path - Destination path on this PC.
+/// @param {boolean} overwrite - Replace conflicting local files.
+/// @returns {Promise<void>} Resolves when the copy finishes.
+/// @throws {AppError} When a name conflict occurs or the copy fails.
+pub async fn download_path(
+    rt: &HostRuntime,
+    host_path: &str,
+    local_path: &str,
+    overwrite: bool,
+) -> Result<(), AppError> {
+    let info = inspect_path(rt, host_path).await?;
+    if !info.exists {
+        return Err(AppError::Message(format!(
+            "{} does not exist",
+            path_name(host_path)
+        )));
+    }
+    if info.is_symlink && info.is_dir {
+        return Ok(());
+    }
+    if info.is_dir {
+        return Box::pin(download_host_dir(rt, host_path, local_path, overwrite)).await;
+    }
+
+    let local = PathBuf::from(local_path.trim());
+    match tokio::fs::symlink_metadata(&local).await {
+        Ok(meta) => {
+            if meta.is_dir() && !meta.file_type().is_symlink() {
+                return Err(AppError::Message(format!(
+                    "Cannot replace folder \"{}\" with a file",
+                    path_name(local_path)
+                )));
+            }
+            if !overwrite {
+                return Err(AppError::Message(format!(
+                    "A file or folder named \"{}\" already exists",
+                    path_name(local_path)
+                )));
+            }
+            if meta.is_dir() {
+                tokio::fs::remove_dir_all(&local).await.map_err(AppError::Io)?;
+            } else {
+                tokio::fs::remove_file(&local).await.map_err(AppError::Io)?;
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(AppError::Message(format!(
+                "Could not inspect {}: {e}",
+                local.display()
+            )));
+        }
+    }
+    if let Some(parent) = local.parent() {
+        if !parent.as_os_str().is_empty() {
+            tokio::fs::create_dir_all(parent).await.map_err(AppError::Io)?;
+        }
+    }
+    download_file(rt, host_path, local_path).await
+}
+
+/// Recursively downloads the children of a host directory onto this PC.
+///
+/// @private
+/// @param {HostRuntime} rt - Host runtime configuration.
+/// @param {string} host_path - Source directory on the target host.
+/// @param {string} local_path - Destination directory on this PC.
+/// @param {boolean} overwrite - Replace conflicting local files.
+/// @returns {Promise<void>} Resolves when every child is copied.
+/// @throws {AppError} When a name conflict occurs or the copy fails.
+async fn download_host_dir(
+    rt: &HostRuntime,
+    host_path: &str,
+    local_path: &str,
+    overwrite: bool,
+) -> Result<(), AppError> {
+    let local = PathBuf::from(local_path.trim());
+    match tokio::fs::symlink_metadata(&local).await {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => {
+            if !overwrite {
+                return Err(AppError::Message(format!(
+                    "A file or folder named \"{}\" already exists",
+                    path_name(local_path)
+                )));
+            }
+            tokio::fs::remove_file(&local).await.map_err(AppError::Io)?;
+            tokio::fs::create_dir_all(&local).await.map_err(AppError::Io)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            tokio::fs::create_dir_all(&local).await.map_err(AppError::Io)?;
+        }
+        Err(e) => {
+            return Err(AppError::Message(format!(
+                "Could not inspect {}: {e}",
+                local.display()
+            )));
+        }
+    }
+
+    let listing = list_dir(rt, host_path).await?;
+    if !listing.exists {
+        return Err(AppError::Message(format!("{host_path} does not exist")));
+    }
+    for entry in listing.entries {
+        if entry.is_symlink && entry.is_dir {
+            continue;
+        }
+        let child_host = if rt.kind == "local" {
+            PathBuf::from(host_path)
+                .join(&entry.name)
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            join_remote(host_path, &entry.name)
+        };
+        let child_local = local.join(&entry.name).to_string_lossy().into_owned();
+        Box::pin(download_path(rt, &child_host, &child_local, overwrite)).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// Builds a local host runtime for filesystem helper tests.
+    ///
+    /// @private
+    /// @returns {HostRuntime} Local runtime with no SSH credentials.
+    fn local_runtime() -> HostRuntime {
+        HostRuntime {
+            id: "local-test".into(),
+            name: "Local".into(),
+            kind: "local".into(),
+            docker_host: None,
+            ssh_host: None,
+            ssh_port: None,
+            ssh_user: None,
+            auth_type: None,
+            fingerprint: None,
+            password: None,
+            private_key: None,
+            passphrase: None,
+        }
+    }
+
+    /// Creates a unique temporary directory for one filesystem test.
+    ///
+    /// @private
+    /// @returns {PathBuf} Empty temporary directory path.
+    fn temp_dir() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("deploydev-fs-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Round-trips local mkdir, upload, rename, download and recursive delete.
+    #[tokio::test]
+    async fn local_file_manager_roundtrip() {
+        let rt = local_runtime();
+        let root = temp_dir();
+        let work = root.join("work");
+        let source = root.join("source");
+        let download = root.join("download");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("notes.txt"), b"hello").unwrap();
+        std::fs::create_dir_all(source.join("nested")).unwrap();
+        std::fs::write(source.join("nested").join("child.txt"), b"nested").unwrap();
+
+        mkdir_all(&rt, &work.to_string_lossy()).await.unwrap();
+        upload_path(
+            &rt,
+            &source.join("notes.txt").to_string_lossy(),
+            &work.join("notes.txt").to_string_lossy(),
+            false,
+        )
+        .await
+        .unwrap();
+        upload_path(
+            &rt,
+            &source.to_string_lossy(),
+            &work.join("source").to_string_lossy(),
+            false,
+        )
+        .await
+        .unwrap();
+
+        rename_path(
+            &rt,
+            &work.join("notes.txt").to_string_lossy(),
+            &work.join("renamed.txt").to_string_lossy(),
+        )
+        .await
+        .unwrap();
+        mkdir_all(&rt, &work.join("moved").to_string_lossy())
+            .await
+            .unwrap();
+        rename_path(
+            &rt,
+            &work.join("renamed.txt").to_string_lossy(),
+            &work.join("moved").join("renamed.txt").to_string_lossy(),
+        )
+        .await
+        .unwrap();
+
+        download_path(
+            &rt,
+            &work.join("source").to_string_lossy(),
+            &download.join("source").to_string_lossy(),
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(download.join("source").join("nested").join("child.txt")).unwrap(),
+            "nested"
+        );
+
+        let conflict = upload_path(
+            &rt,
+            &source.join("notes.txt").to_string_lossy(),
+            &work.join("moved").join("renamed.txt").to_string_lossy(),
+            false,
+        )
+        .await;
+        assert!(conflict.unwrap_err().to_string().contains("already exists"));
+
+        remove_path(&rt, &work.to_string_lossy()).await.unwrap();
+        assert!(!work.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
