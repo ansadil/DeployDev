@@ -9,9 +9,10 @@
  * @module router
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Switched route tab metadata to translation keys so workspace tabs follow the active language
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added global navigation guard that prompts to save or discard unsaved edits before leaving a route
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Added tab metadata (title, icon, closable) to static routes
@@ -27,37 +28,37 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     name: 'dashboard',
     component: () => import('@/views/DashboardView.vue'),
-    meta: { title: 'Dashboard', icon: mdiViewDashboardOutline, closable: false },
+    meta: { titleKey: 'common.nav.dashboard', icon: mdiViewDashboardOutline, closable: false },
   },
   {
     path: '/hosts',
     name: 'hosts',
     component: () => import('@/views/HostsView.vue'),
-    meta: { title: 'Hosts', icon: mdiServer, closable: true },
+    meta: { titleKey: 'common.nav.hosts', icon: mdiServer, closable: true },
   },
   {
     path: '/hosts/:id',
     name: 'host',
     component: () => import('@/views/HostDetailView.vue'),
-    meta: { title: 'Host', icon: mdiServer, closable: true },
+    meta: { titleKey: 'common.nav.host', icon: mdiServer, closable: true },
   },
   {
     path: '/projects',
     name: 'projects',
     component: () => import('@/views/ProjectsView.vue'),
-    meta: { title: 'Projects', icon: mdiLayersOutline, closable: true },
+    meta: { titleKey: 'common.nav.projects', icon: mdiLayersOutline, closable: true },
   },
   {
     path: '/projects/:id',
     name: 'project',
     component: () => import('@/views/ProjectDetailView.vue'),
-    meta: { title: 'Project', icon: mdiLayersOutline, closable: true },
+    meta: { titleKey: 'common.nav.project', icon: mdiLayersOutline, closable: true },
   },
   {
     path: '/settings',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),
-    meta: { title: 'Settings', icon: mdiCogOutline, closable: true },
+    meta: { titleKey: 'common.nav.settings', icon: mdiCogOutline, closable: true },
   },
   {
     path: '/:pathMatch(.*)*',
@@ -90,20 +91,21 @@ router.beforeEach(async (to, from) => {
  * Synchronizes the MDI workspace tab for a route using its static metadata.
  *
  * @param {string} path - Current route path.
- * @param {{ title?: unknown; icon?: unknown; closable?: unknown }} meta - Route meta record.
+ * @param {{ titleKey?: unknown; icon?: unknown; closable?: unknown }} meta - Route meta record.
  * @returns {void}
  */
 export function syncRouteTab(
   path: string,
-  meta: { title?: unknown; icon?: unknown; closable?: unknown },
+  meta: { titleKey?: unknown; icon?: unknown; closable?: unknown },
 ): void {
-  if (typeof meta.title !== 'string' || typeof meta.icon !== 'string') return
+  if (typeof meta.titleKey !== 'string' || typeof meta.icon !== 'string') return
   // Lazy import avoids a circular dependency between the router and the store.
   void import('@/stores/workspace').then(({ useWorkspaceStore }) => {
     const workspace = useWorkspaceStore()
     workspace.open({
       path,
-      title: meta.title as string,
+      title: '',
+      titleKey: meta.titleKey as string,
       icon: meta.icon as string,
       closable: meta.closable !== false,
     })

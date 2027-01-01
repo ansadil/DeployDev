@@ -10,9 +10,11 @@
  * @module components/projects/ComposeEditorPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:45:00Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the service name before removing a service from the compose file
+ *   - 2027-01-01T10:35:10Z | by AI Agent | Routed New service and Edit service through the unsaved-changes Save & go prompt so dirty YAML is saved before opening the form
  *   - 2026-12-31T07:45:00Z | by AI Agent | Removed the duplicate Add service button from the editor toolbar and made Save compose the primary action
  *   - 2026-12-31T07:42:00Z | by AI Agent | Registered the compose editor draft with the unsaved-changes guard and returned save success for Save & go
  *   - 2026-12-31T00:26:39Z | by Eng.Adel Agent | Added UI services manager with add, edit-all-attributes, rename and delete actions backed by the compose service form modal
@@ -35,12 +37,14 @@ import * as api from '@/lib/api'
 import { listComposeServices, removeComposeService } from '@/lib/compose'
 import type { Project } from '@/lib/types'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
+import { useUnsavedGuardStore } from '@/stores/guards'
 import { useUiStore } from '@/stores/ui'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ (e: 'saved', project: Project): void }>()
 
 const ui = useUiStore()
+const guards = useUnsavedGuardStore()
 
 /** Working copy of the compose YAML. */
 const yaml = ref(props.project.composeYaml)
@@ -52,8 +56,16 @@ const serviceModalOpen = ref(false)
 const editingService = ref<string | null>(null)
 
 watch(
+  () => props.project.id,
+  () => {
+    yaml.value = props.project.composeYaml
+  },
+)
+
+watch(
   () => props.project.composeYaml,
   (value) => {
+    if (dirty.value) return
     yaml.value = value
   },
 )
@@ -111,7 +123,8 @@ async function save(): Promise<boolean> {
   return persist(yaml.value, 'Compose file saved')
 }
 
-useUnsavedGuard({
+/** Guard id for the compose YAML draft. */
+const composeGuardId = useUnsavedGuard({
   id: `project-compose-${props.project.id}`,
   label: `Compose YAML · ${props.project.name}`,
   isDirty: () => dirty.value,
@@ -128,22 +141,28 @@ function reset(): void {
 }
 
 /**
- * Opens the service modal in add mode.
+ * Opens the service modal in add mode after saving any dirty YAML draft.
  *
- * @returns {void}
+ * @async
+ * @returns {Promise<void>} Resolves when the modal opens or the prompt is cancelled.
  */
-function openAddService(): void {
+async function openAddService(): Promise<void> {
+  const ok = await guards.confirmLeave([composeGuardId])
+  if (!ok) return
   editingService.value = null
   serviceModalOpen.value = true
 }
 
 /**
- * Opens the service modal in edit mode for the given service.
+ * Opens the service modal in edit mode for the given service after saving any dirty YAML draft.
  *
+ * @async
  * @param {string} name - Existing compose service key.
- * @returns {void}
+ * @returns {Promise<void>} Resolves when the modal opens or the prompt is cancelled.
  */
-function openEditService(name: string): void {
+async function openEditService(name: string): Promise<void> {
+  const ok = await guards.confirmLeave([composeGuardId])
+  if (!ok) return
   editingService.value = name
   serviceModalOpen.value = true
 }
@@ -186,6 +205,7 @@ async function removeService(name: string): Promise<void> {
     message:
       'The service definition is removed from the compose file. Existing containers are not stopped automatically; run Compose down or remove the container separately.',
     confirmLabel: 'Remove service',
+    requireText: name,
   })
   if (!ok) return
   try {

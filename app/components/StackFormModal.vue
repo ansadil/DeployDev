@@ -9,14 +9,16 @@
  * @module components/StackFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized managed stack form strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created managed stack form modal with YAML and env editors
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiLayersOutline } from '@mdi/js'
 import CodeEditor from '@/components/ui/CodeEditor.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -33,6 +35,7 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'saved', stack: StackInfo): v
 
 const ui = useUiStore()
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /** Form state for the managed stack. */
 const form = reactive({
@@ -103,11 +106,11 @@ watch(
 async function submit(): Promise<boolean> {
   if (saving.value) return false
   if (!form.name.trim()) {
-    ui.toast('Stack name is required', 'error')
+    ui.toast(t('hosts.stackForm.errors.nameRequired'), 'error')
     return false
   }
   if (!form.composeYaml.trim()) {
-    ui.toast('Compose YAML is required', 'error')
+    ui.toast(t('hosts.stackForm.errors.yamlRequired'), 'error')
     return false
   }
   saving.value = true
@@ -122,7 +125,7 @@ async function submit(): Promise<boolean> {
       composeYaml: form.composeYaml,
       envContent: form.envContent,
     })
-    ui.toast(`Stack “${saved.name}” saved`, 'success')
+    ui.toast(t('hosts.stackForm.saved', { name: saved.name }), 'success')
     emit('saved', saved)
     emit('close')
     return true
@@ -136,7 +139,7 @@ async function submit(): Promise<boolean> {
 
 /** Guard id used when closing this modal so only its draft is checked. */
 const guardId = useUnsavedGuard({
-  label: 'Managed stack form',
+  label: t('hosts.stackForm.guardLabel'),
   isDirty: () => dirty.value,
   save: () => submit(),
 })
@@ -145,8 +148,8 @@ const guardId = useUnsavedGuard({
 <template>
   <BaseModal
     :open="open"
-    :title="stack ? 'Edit stack' : 'New managed stack'"
-    subtitle="Synced to the host and controlled with docker compose"
+    :title="stack ? t('hosts.stackForm.editTitle') : t('hosts.stackForm.newTitle')"
+    :subtitle="t('hosts.stackForm.subtitle')"
     :icon="mdiLayersOutline"
     width="max-w-4xl"
     :dismissible="!saving"
@@ -155,38 +158,54 @@ const guardId = useUnsavedGuard({
     <div class="space-y-4">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label class="label">Stack name</label>
-          <input v-model="form.name" class="input" placeholder="Observability stack" />
+          <label class="label">{{ t('hosts.stackForm.fields.name') }}</label>
+          <input v-model="form.name" class="input" :placeholder="t('hosts.stackForm.placeholders.name')" />
         </div>
         <div>
-          <label class="label">Compose project name <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-          <input v-model="form.projectName" class="input mono" placeholder="auto from name" />
+          <label class="label">
+            {{ t('hosts.stackForm.fields.projectName') }}
+            <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+          </label>
+          <input
+            v-model="form.projectName"
+            class="input mono"
+            dir="ltr"
+            :placeholder="t('hosts.stackForm.placeholders.projectName')"
+          />
         </div>
         <div>
-          <label class="label">Working directory on host <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-          <input v-model="form.workDir" class="input mono" placeholder="~/deploydev/stacks/<name>" />
+          <label class="label">
+            {{ t('hosts.stackForm.fields.workDir') }}
+            <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+          </label>
+          <input v-model="form.workDir" class="input mono" dir="ltr" placeholder="~/deploydev/stacks/<name>" />
         </div>
         <div>
-          <label class="label">Compose file name</label>
-          <input v-model="form.composeFilename" class="input mono" placeholder="docker-compose.yml" />
+          <label class="label">{{ t('hosts.stackForm.fields.composeFilename') }}</label>
+          <input v-model="form.composeFilename" class="input mono" dir="ltr" placeholder="docker-compose.yml" />
         </div>
       </div>
 
       <div>
-        <label class="label">Compose YAML</label>
-        <CodeEditor v-model="form.composeYaml" language="yaml" height="260px" />
+        <label class="label">{{ t('hosts.stackForm.fields.composeYaml') }}</label>
+        <CodeEditor v-model="form.composeYaml" language="yaml" height="260px" dir="ltr" />
       </div>
 
       <div>
-        <label class="label">Environment file (.env) <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-        <CodeEditor v-model="form.envContent" language="env" height="150px" />
+        <label class="label">
+          {{ t('hosts.stackForm.fields.envFile') }}
+          <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+        </label>
+        <CodeEditor v-model="form.envContent" language="env" height="150px" dir="ltr" />
       </div>
     </div>
 
     <template #footer>
-      <button class="btn" type="button" :disabled="saving" @click="requestClose">Cancel</button>
+      <button class="btn" type="button" :disabled="saving" @click="requestClose">
+        {{ t('common.actions.cancel') }}
+      </button>
       <button class="btn btn-primary" type="button" :disabled="saving" @click="submit">
-        {{ saving ? 'Saving…' : stack ? 'Save stack' : 'Create stack' }}
+        {{ saving ? t('common.unsaved.saving') : stack ? t('hosts.stackForm.save') : t('hosts.stackForm.create') }}
       </button>
     </template>
   </BaseModal>

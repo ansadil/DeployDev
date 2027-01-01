@@ -9,12 +9,14 @@
  * @module components/projects/DeployHistoryPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized DeployHistoryPanel strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created deployment history panel with status rows, duration and captured log viewer
  */
 import { onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiConsole, mdiHistory, mdiRefresh } from '@mdi/js'
 import LogModal from '@/components/ui/LogModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
@@ -30,6 +32,7 @@ const props = withDefaults(defineProps<{ projectId: string; refreshKey?: number;
   limit: 100,
 })
 
+const { t } = useI18n()
 const ui = useUiStore()
 const logOp = useOperation()
 
@@ -74,7 +77,7 @@ async function viewLog(row: DeploymentSummary): Promise<void> {
       logOp,
       `${actionLabel(row.action)}${row.service ? ` · ${row.service}` : ''}`,
       `${formatDate(row.startedAt)} · ${row.status} · ${formatDuration(row.durationMs)}`,
-      full.log || '(no log captured)',
+      full.log || t('projects.history.noLog'),
     )
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
@@ -102,12 +105,16 @@ watch(
         <MdiIcon :path="mdiHistory" :size="20" />
       </div>
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-bold text-white">Deployment history</p>
-        <p class="text-[11.5px] text-slate-400">{{ rows.length }} recorded operation{{ rows.length === 1 ? '' : 's' }}</p>
+        <p class="text-sm font-bold text-white">{{ t('projects.history.title') }}</p>
+        <p class="text-[11.5px] text-slate-400">{{
+          rows.length === 1
+            ? t('projects.history.recordedOne', { n: rows.length })
+            : t('projects.history.recordedMany', { n: rows.length })
+        }}</p>
       </div>
       <button class="btn btn-sm" type="button" @click="load(true)">
         <MdiIcon :path="mdiRefresh" :size="15" />
-        Refresh
+        {{ t('common.actions.refresh') }}
       </button>
     </div>
 
@@ -117,13 +124,13 @@ watch(
 
     <div v-if="loading" class="glass-soft flex items-center justify-center gap-2 py-12 text-sm text-slate-400">
       <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-      Loading history…
+      {{ t('projects.history.loading') }}
     </div>
 
     <div v-else-if="rows.length === 0" class="glass-soft flex flex-col items-center gap-2 py-12 text-center">
       <MdiIcon :path="mdiHistory" :size="30" class="text-slate-500" />
-      <p class="text-sm font-semibold text-slate-300">No deployments recorded yet</p>
-      <p class="text-xs text-slate-500">Deploy the project or run a compose action to build its history.</p>
+      <p class="text-sm font-semibold text-slate-300">{{ t('projects.history.emptyTitle') }}</p>
+      <p class="text-xs text-slate-500">{{ t('projects.history.emptyBody') }}</p>
     </div>
 
     <div v-else class="space-y-2">
@@ -151,7 +158,7 @@ watch(
           @click="viewLog(row)"
         >
           <MdiIcon :path="mdiConsole" :size="15" />
-          {{ loadingLog === row.id ? 'Loading…' : 'View log' }}
+          {{ loadingLog === row.id ? t('projects.history.loadingLog') : t('projects.history.viewLog') }}
         </button>
       </article>
     </div>

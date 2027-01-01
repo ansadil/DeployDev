@@ -9,12 +9,15 @@
  * @module views/DashboardView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized dashboard hero, counter, host and project panels and recent deployment feed, and switched the hero glow to logical positioning
+ *   - 2027-01-01T10:35:10Z | by AI Agent | Opened the New project modal directly from dashboard project creation actions
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created dashboard bento grid with fleet stats, host health, projects and recent deployments
  */
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   mdiArrowUpCircleOutline,
@@ -37,6 +40,7 @@ import { useUiStore } from '@/stores/ui'
 const router = useRouter()
 const app = useAppStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 /** Whether a full dashboard refresh is running. */
 const refreshing = ref(false)
@@ -108,6 +112,15 @@ async function goProjects(): Promise<void> {
 }
 
 /**
+ * Opens the projects view with the create-project modal active.
+ *
+ * @returns {Promise<void>} Resolves after navigation.
+ */
+async function newProject(): Promise<void> {
+  await router.push({ path: '/projects', query: { create: '1' } })
+}
+
+/**
  * Opens a project workspace.
  *
  * @param {string} id - Project identifier.
@@ -143,34 +156,33 @@ onMounted(async () => {
     <section class="grid grid-cols-1 gap-4 xl:grid-cols-12">
       <article class="glass relative flex flex-col justify-between gap-6 overflow-hidden p-6 xl:col-span-8">
         <div
-          class="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
+          class="pointer-events-none absolute -end-24 -top-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
           style="background: radial-gradient(circle, var(--accent), transparent 70%)"
         />
         <div class="relative">
           <span class="pill pill-accent">
             <MdiIcon :path="mdiRocketLaunchOutline" :size="12" />
-            Control center
+            {{ t('dashboard.hero.badge') }}
           </span>
           <h1 class="mt-4 max-w-xl text-[28px] font-extrabold leading-tight tracking-tight text-white">
-            Deploy stacks to any Docker host from one glass cockpit.
+            {{ t('dashboard.hero.title') }}
           </h1>
           <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-400">
-            Keep compose files and env variants together, deploy the whole project or a single service, follow live logs
-            and watch every container state refresh automatically.
+            {{ t('dashboard.hero.subtitle') }}
           </p>
         </div>
         <div class="relative flex flex-wrap items-center gap-2.5">
-          <button class="btn btn-primary" type="button" @click="goProjects">
+          <button class="btn btn-primary" type="button" @click="newProject">
             <MdiIcon :path="mdiPlus" :size="17" />
-            New project
+            {{ t('dashboard.hero.newProject') }}
           </button>
           <button class="btn" type="button" @click="goHosts">
             <MdiIcon :path="mdiServerNetwork" :size="17" />
-            Manage hosts
+            {{ t('dashboard.hero.manageHosts') }}
           </button>
           <button class="btn btn-ghost" type="button" :disabled="refreshing" @click="refresh">
             <MdiIcon :path="mdiRefresh" :size="16" :class="{ spin: refreshing }" />
-            Refresh everything
+            {{ t('dashboard.hero.refreshEverything') }}
           </button>
         </div>
       </article>
@@ -178,42 +190,42 @@ onMounted(async () => {
       <div class="grid grid-cols-2 gap-4 xl:col-span-4">
         <article class="glass glass-hover flex flex-col justify-between gap-3 p-4">
           <div class="flex items-center justify-between">
-            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Hosts online</span>
+            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('dashboard.stats.hostsOnline') }}</span>
             <MdiIcon :path="mdiServerNetwork" :size="19" class="accent-text" />
           </div>
           <p class="text-3xl font-extrabold tracking-tight text-white">
             {{ onlineCount }}<span class="text-lg font-bold text-slate-500">/{{ app.hosts.length }}</span>
           </p>
-          <p class="text-[11.5px] text-slate-400">Docker engines responding</p>
+          <p class="text-[11.5px] text-slate-400">{{ t('dashboard.stats.enginesResponding') }}</p>
         </article>
 
         <article class="glass glass-hover flex flex-col justify-between gap-3 p-4">
           <div class="flex items-center justify-between">
-            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Projects</span>
+            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('dashboard.stats.projects') }}</span>
             <MdiIcon :path="mdiLayersOutline" :size="19" class="text-violet-300" />
           </div>
           <p class="text-3xl font-extrabold tracking-tight text-white">{{ app.projects.length }}</p>
-          <p class="text-[11.5px] text-slate-400">{{ serviceCount }} service{{ serviceCount === 1 ? '' : 's' }} defined</p>
+          <p class="text-[11.5px] text-slate-400">{{ t('dashboard.stats.servicesDefined', { count: serviceCount }) }}</p>
         </article>
 
         <article class="glass glass-hover flex flex-col justify-between gap-3 p-4">
           <div class="flex items-center justify-between">
-            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Env files</span>
+            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('dashboard.stats.envFiles') }}</span>
             <MdiIcon :path="mdiFolderOutline" :size="19" class="text-sky-300" />
           </div>
           <p class="text-3xl font-extrabold tracking-tight text-white">{{ envCount }}</p>
-          <p class="text-[11.5px] text-slate-400">Variants ready to deploy</p>
+          <p class="text-[11.5px] text-slate-400">{{ t('dashboard.stats.variantsReady') }}</p>
         </article>
 
         <article class="glass glass-hover flex flex-col justify-between gap-3 p-4">
           <div class="flex items-center justify-between">
-            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Recent wins</span>
+            <span class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('dashboard.stats.recentWins') }}</span>
             <MdiIcon :path="mdiArrowUpCircleOutline" :size="19" class="text-emerald-300" />
           </div>
           <p class="text-3xl font-extrabold tracking-tight text-white">
             {{ successCount }}<span class="text-lg font-bold text-slate-500">/{{ app.recentDeployments.length }}</span>
           </p>
-          <p class="text-[11.5px] text-slate-400">Successful recent operations</p>
+          <p class="text-[11.5px] text-slate-400">{{ t('dashboard.stats.successfulOps') }}</p>
         </article>
       </div>
     </section>
@@ -227,21 +239,21 @@ onMounted(async () => {
             <MdiIcon :path="mdiServerNetwork" :size="19" />
           </div>
           <div class="min-w-0 flex-1">
-            <h2 class="text-sm font-bold text-white">Host health</h2>
-            <p class="text-[11.5px] text-slate-400">Live Docker daemon availability</p>
+            <h2 class="text-sm font-bold text-white">{{ t('dashboard.hosts.title') }}</h2>
+            <p class="text-[11.5px] text-slate-400">{{ t('dashboard.hosts.subtitle') }}</p>
           </div>
-          <button class="btn btn-ghost btn-sm" type="button" @click="goHosts">View all →</button>
+          <button class="btn btn-ghost btn-sm" type="button" @click="goHosts">{{ t('dashboard.hosts.viewAll') }}</button>
         </header>
 
         <div v-if="app.hosts.length === 0" class="glass-inset flex flex-col items-center gap-2 px-4 py-8 text-center">
           <MdiIcon :path="mdiServerNetwork" :size="28" class="text-slate-500" />
-          <p class="text-sm font-semibold text-slate-300">No hosts connected</p>
+          <p class="text-sm font-semibold text-slate-300">{{ t('dashboard.hosts.emptyTitle') }}</p>
           <p class="max-w-xs text-xs leading-relaxed text-slate-500">
-            Connect the local Docker engine or an SSH server to begin managing containers.
+            {{ t('dashboard.hosts.emptyHint') }}
           </p>
           <button class="btn btn-primary btn-sm mt-1" type="button" @click="goHosts">
             <MdiIcon :path="mdiPlus" :size="15" />
-            Add a host
+            {{ t('dashboard.hosts.addHost') }}
           </button>
         </div>
 
@@ -264,15 +276,15 @@ onMounted(async () => {
             <div class="min-w-0 flex-1">
               <p class="truncate text-[13px] font-bold text-white">{{ host.name }}</p>
               <p class="mono truncate text-[11px] text-slate-500">
-                {{ host.kind === 'local' ? host.dockerHost || 'Local Docker socket' : `${host.sshUser}@${host.sshHost}` }}
+                {{ host.kind === 'local' ? host.dockerHost || t('dashboard.hosts.localSocket') : `${host.sshUser}@${host.sshHost}` }}
               </p>
             </div>
             <StatusPill
               v-if="app.summaries[host.id]"
               :state="app.summaries[host.id].online ? 'online' : 'offline'"
-              :label="app.summaries[host.id].online ? `v${app.summaries[host.id].version ?? '?'}` : 'offline'"
+              :label="app.summaries[host.id].online ? `v${app.summaries[host.id].version ?? '?'}` : t('common.status.offline')"
             />
-            <span v-else class="pill pill-sm">checking</span>
+            <span v-else class="pill pill-sm">{{ t('dashboard.hosts.checking') }}</span>
           </div>
         </div>
       </article>
@@ -284,21 +296,21 @@ onMounted(async () => {
             <MdiIcon :path="mdiLayersOutline" :size="19" />
           </div>
           <div class="min-w-0 flex-1">
-            <h2 class="text-sm font-bold text-white">Projects</h2>
-            <p class="text-[11.5px] text-slate-400">Jump straight into a stack workspace</p>
+            <h2 class="text-sm font-bold text-white">{{ t('dashboard.projects.title') }}</h2>
+            <p class="text-[11.5px] text-slate-400">{{ t('dashboard.projects.subtitle') }}</p>
           </div>
-          <button class="btn btn-ghost btn-sm" type="button" @click="goProjects">View all →</button>
+          <button class="btn btn-ghost btn-sm" type="button" @click="goProjects">{{ t('dashboard.projects.viewAll') }}</button>
         </header>
 
         <div v-if="app.projects.length === 0" class="glass-inset flex flex-col items-center gap-2 px-4 py-8 text-center">
           <MdiIcon :path="mdiRocketLaunchOutline" :size="28" class="text-slate-500" />
-          <p class="text-sm font-semibold text-slate-300">No projects yet</p>
+          <p class="text-sm font-semibold text-slate-300">{{ t('dashboard.projects.emptyTitle') }}</p>
           <p class="max-w-sm text-xs leading-relaxed text-slate-500">
-            A project bundles compose YAML, env variants and deployment history. Create one to deploy with a single click.
+            {{ t('dashboard.projects.emptyHint') }}
           </p>
-          <button class="btn btn-primary btn-sm mt-1" type="button" @click="goProjects">
+          <button class="btn btn-primary btn-sm mt-1" type="button" @click="newProject">
             <MdiIcon :path="mdiPlus" :size="15" />
-            Create a project
+            {{ t('dashboard.projects.createProject') }}
           </button>
         </div>
 
@@ -321,13 +333,12 @@ onMounted(async () => {
                 <StatusPill
                   v-if="project.lastDeployment"
                   :state="project.lastDeployment.status"
-                  :label="project.lastDeployment.status"
                 />
               </div>
               <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                 <span class="inline-flex items-center gap-1">
                   <MdiIcon :path="mdiCubeOutline" :size="12" />
-                  {{ project.services.length }} services
+                  {{ t('dashboard.projects.servicesCount', { count: project.services.length }) }}
                 </span>
                 <span>· {{ app.hostName(project.hostId) }}</span>
                 <span v-if="project.lastDeployment">
@@ -351,18 +362,18 @@ onMounted(async () => {
           <MdiIcon :path="mdiHistory" :size="19" />
         </div>
         <div class="min-w-0 flex-1">
-          <h2 class="text-sm font-bold text-white">Recent deployments</h2>
-          <p class="text-[11.5px] text-slate-400">Latest deploy and lifecycle operations across every project</p>
+          <h2 class="text-sm font-bold text-white">{{ t('dashboard.recent.title') }}</h2>
+          <p class="text-[11.5px] text-slate-400">{{ t('dashboard.recent.subtitle') }}</p>
         </div>
-        <button class="btn btn-ghost btn-icon btn-sm" type="button" title="Refresh" @click="refresh">
+        <button class="btn btn-ghost btn-icon btn-sm" type="button" :title="t('dashboard.recent.refreshTitle')" @click="refresh">
           <MdiIcon :path="mdiRefresh" :size="15" :class="{ spin: refreshing }" />
         </button>
       </header>
 
       <div v-if="recent.length === 0" class="glass-inset flex flex-col items-center gap-2 px-4 py-8 text-center">
         <MdiIcon :path="mdiHistory" :size="26" class="text-slate-500" />
-        <p class="text-sm font-semibold text-slate-300">Nothing deployed yet</p>
-        <p class="text-xs text-slate-500">Every deploy, pull and lifecycle action will appear here with its duration and result.</p>
+        <p class="text-sm font-semibold text-slate-300">{{ t('dashboard.recent.emptyTitle') }}</p>
+        <p class="text-xs text-slate-500">{{ t('dashboard.recent.emptyHint') }}</p>
       </div>
 
       <div v-else class="grid grid-cols-1 gap-2 2xl:grid-cols-2">
@@ -380,7 +391,7 @@ onMounted(async () => {
           </div>
           <div class="min-w-0 flex-1">
             <p class="truncate text-[12.5px] font-bold text-white">
-              {{ dep.projectName || app.projects.find((p) => p.id === dep.projectId)?.name || 'Project' }}
+              {{ dep.projectName || app.projects.find((p) => p.id === dep.projectId)?.name || t('dashboard.projects.fallbackName') }}
               <span class="font-medium text-slate-400"> · {{ actionLabel(dep.action) }}</span>
               <span v-if="dep.service" class="accent-text"> · {{ dep.service }}</span>
             </p>

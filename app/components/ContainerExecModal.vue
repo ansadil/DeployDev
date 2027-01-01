@@ -11,13 +11,15 @@
  * @module components/ContainerExecModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized container exec console strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T21:23:56Z | by Eng.Adel Agent | Created container exec CLI modal with streamed output, history, quick commands, shell selection and cancellation
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiAlertCircleOutline, mdiConsoleLine, mdiPlay, mdiStopCircleOutline } from '@mdi/js'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
@@ -38,6 +40,8 @@ const props = withDefaults(
   { containerName: '', image: '', running: false },
 )
 const emit = defineEmits<{ (e: 'close'): void }>()
+
+const { t } = useI18n()
 
 /** Stream chunk stored inside one transcript entry. */
 interface ExecChunk {
@@ -76,17 +80,23 @@ const SHELLS = ['sh', 'bash', 'ash', 'dash', 'zsh']
 /** Quick commands offered as one-click chips under the terminal. */
 const QUICK_COMMANDS = ['ls -la', 'pwd', 'whoami', 'env', 'ps aux', 'cat /etc/os-release', 'df -h']
 
-/** Built-in help text shown by the `help` command. */
-const HELP_TEXT = [
-  'Container exec shortcuts',
-  '  help           Show this help',
-  '  clear / cls    Clear the terminal transcript',
-  '  exit / logout  Close this exec console',
-  '',
-  'Commands run as: docker exec <container> <shell> -c "<command>"',
-  'Use ↑ / ↓ for history, Ctrl+L to clear and Stop to cancel a running command.',
-  '',
-].join('\n')
+/** Built-in help text shown by the `help` command, translated for the active locale. */
+const helpText = computed(() =>
+  [
+    t('hosts.exec.help.title'),
+    t('hosts.exec.help.help'),
+    t('hosts.exec.help.clear'),
+    t('hosts.exec.help.exit'),
+    '',
+    t('hosts.exec.help.runAs', {
+      container: '<container>',
+      shell: '<shell>',
+      command: '<command>',
+    }),
+    t('hosts.exec.help.keys'),
+    '',
+  ].join('\n'),
+)
 
 const ui = useUiStore()
 
@@ -339,7 +349,7 @@ async function execute(raw: string): Promise<void> {
       id: ++entrySeq,
       command,
       shell: shell.value,
-      chunks: [{ stream: 'system', data: HELP_TEXT }],
+      chunks: [{ stream: 'system', data: helpText.value }],
       exitCode: 0,
       running: false,
       cancelled: false,
@@ -392,7 +402,7 @@ async function execute(raw: string): Promise<void> {
     entry.exitCode = result.exitCode
     entry.cancelled = result.cancelled
     if (result.cancelled && entry.chunks.length === 0) {
-      entry.chunks.push({ stream: 'system', data: 'Command cancelled.\n' })
+      entry.chunks.push({ stream: 'system', data: `${t('hosts.exec.commandCancelled')}\n` })
     }
   } catch (e: unknown) {
     const message = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
@@ -472,7 +482,7 @@ watch(
 <template>
   <BaseModal
     :open="open"
-    :title="`Exec · ${displayName}`"
+    :title="t('hosts.exec.title', { name: displayName })"
     :subtitle="subtitle"
     :icon="mdiConsoleLine"
     width="max-w-4xl"
@@ -484,22 +494,22 @@ watch(
         class="flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3.5 py-2.5 text-[12px] text-amber-200"
       >
         <MdiIcon :path="mdiAlertCircleOutline" :size="16" class="flex-none" />
-        This container is not running. Start it before executing commands.
+        {{ t('hosts.exec.notRunning') }}
       </div>
 
       <!-- Terminal -->
-      <div class="exec-shell" @click="focusInput">
+      <div class="exec-shell" dir="ltr" @click="focusInput">
         <div ref="outputEl" class="exec-scroll mono scroll-area">
           <div class="exec-banner">
-            <p class="m-0 font-bold text-slate-100">DeployDev container exec</p>
+            <p class="m-0 font-bold text-slate-100">{{ t('hosts.exec.bannerTitle') }}</p>
             <p class="m-0 mt-0.5 text-slate-400">
-              Commands run inside
+              {{ t('hosts.exec.bannerInside') }}
               <span class="font-semibold text-slate-200">{{ displayName }}</span>
-              via
+              {{ t('hosts.exec.bannerVia') }}
               <span class="accent-text">docker exec &lt;container&gt; {{ shell }} -c</span>.
-              Type
+              {{ t('hosts.exec.bannerType') }}
               <button class="exec-link" type="button" @click="execute('help')">help</button>
-              for shortcuts, or use the quick chips below.
+              {{ t('hosts.exec.bannerShortcuts') }}
             </p>
           </div>
 
@@ -515,12 +525,16 @@ watch(
               >{{ chunk.data }}</span></pre>
             <div v-if="entry.running" class="exec-status">
               <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400" />
-              Running…
+              {{ t('hosts.exec.running') }}
             </div>
-            <div v-else-if="entry.cancelled" class="exec-note text-amber-300">Cancelled</div>
-            <div v-else-if="entry.failed" class="exec-note text-rose-300">Command failed to start</div>
+            <div v-else-if="entry.cancelled" class="exec-note text-amber-300">
+              {{ t('common.status.cancelled') }}
+            </div>
+            <div v-else-if="entry.failed" class="exec-note text-rose-300">
+              {{ t('hosts.exec.failedToStart') }}
+            </div>
             <div v-else-if="entry.exitCode !== null && entry.exitCode !== 0" class="exec-note text-rose-300">
-              exit {{ entry.exitCode }}
+              {{ t('hosts.exec.exitCode', { code: entry.exitCode }) }}
             </div>
           </div>
         </div>
@@ -539,10 +553,10 @@ watch(
             :disabled="isRunning || !running"
             :placeholder="
               isRunning
-                ? 'Command running…'
+                ? t('hosts.exec.placeholders.running')
                 : running
-                  ? 'Type a command and press Enter…'
-                  : 'Container is not running'
+                  ? t('hosts.exec.placeholders.idle')
+                  : t('hosts.exec.placeholders.stopped')
             "
             @keydown="onKeydown"
           />
@@ -554,7 +568,7 @@ watch(
             @click.stop="cancelActive"
           >
             <MdiIcon :path="mdiStopCircleOutline" :size="15" />
-            {{ cancelling ? 'Stopping…' : 'Stop' }}
+            {{ cancelling ? t('hosts.exec.stopping') : t('hosts.exec.stop') }}
           </button>
           <button
             v-else
@@ -564,27 +578,27 @@ watch(
             @click.stop="submit"
           >
             <MdiIcon :path="mdiPlay" :size="14" />
-            Run
+            {{ t('hosts.exec.run') }}
           </button>
         </div>
       </div>
 
       <!-- Quick commands and shell selector -->
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="mr-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">Quick</span>
+        <span class="me-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.exec.quick') }}</span>
         <button
           v-for="quick in QUICK_COMMANDS"
           :key="quick"
           class="chip chip-tag mono"
           type="button"
           :disabled="isRunning || !running"
-          :title="`Run: ${quick}`"
+          :title="t('hosts.exec.runQuick', { command: quick })"
           @click="execute(quick)"
         >
           {{ quick }}
         </button>
-        <label class="ml-auto flex items-center gap-2 text-[11px] text-slate-400">
-          Shell
+        <label class="ms-auto flex items-center gap-2 text-[11px] text-slate-400">
+          {{ t('hosts.exec.shell') }}
           <select v-model="shell" class="exec-select mono" :disabled="isRunning">
             <option v-for="option in SHELLS" :key="option" :value="option">{{ option }}</option>
           </select>
@@ -593,10 +607,10 @@ watch(
     </div>
 
     <template #footer>
-      <span class="mr-auto hidden text-[11px] text-slate-500 sm:inline">
-        ↑ / ↓ history · Ctrl+L clear · Esc close
+      <span class="ms-auto hidden text-[11px] text-slate-500 sm:inline">
+        {{ t('hosts.exec.footerHint') }}
       </span>
-      <button class="btn btn-sm" type="button" @click="handleClose">Close</button>
+      <button class="btn btn-sm" type="button" @click="handleClose">{{ t('common.actions.close') }}</button>
     </template>
   </BaseModal>
 </template>

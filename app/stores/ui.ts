@@ -7,14 +7,17 @@
  * @module stores/ui
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T20:52:00Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Added optional type-to-confirm text requirement for critical destructive actions and prevented auto-confirm bypass when set
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized the default confirm action label through the i18n catalog
  *   - 2026-12-30T20:52:00Z | by Eng.Adel Agent | Honored the confirmDestructive setting by auto-confirming when disabled
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added toast queue and promise-based confirm dialog state
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import { useAppStore } from '@/stores/app'
 
 /** Visual tone of a toast notification. */
@@ -42,6 +45,8 @@ export interface ConfirmState {
   confirmLabel: string
   /** Whether the primary action is destructive. */
   danger: boolean
+  /** Exact text the user must retype before confirming; empty when not required. */
+  requireText: string
   /** Pending promise resolver. */
   resolve: ((value: boolean) => void) | null
 }
@@ -59,8 +64,9 @@ export const useUiStore = defineStore('ui', () => {
     open: false,
     title: '',
     message: '',
-    confirmLabel: 'Confirm',
+    confirmLabel: t('common.actions.confirm'),
     danger: true,
+    requireText: '',
     resolve: null,
   })
   let sequence = 0
@@ -99,6 +105,7 @@ export const useUiStore = defineStore('ui', () => {
    * @param {string} options.message - Dialog message.
    * @param {string} [options.confirmLabel] - Confirm button label.
    * @param {boolean} [options.danger] - Style as destructive.
+   * @param {string} [options.requireText] - Exact element name the user must retype to enable confirmation.
    * @returns {Promise<boolean>} True when confirmed.
    */
   function confirm(options: {
@@ -106,11 +113,13 @@ export const useUiStore = defineStore('ui', () => {
     message: string
     confirmLabel?: string
     danger?: boolean
+    requireText?: string
   }): Promise<boolean> {
-    // Respect the "Confirm destructive actions" setting; when disabled the
-    // caller proceeds without showing the dialog.
+    const requireText = options.requireText?.trim() ?? ''
+    // Respect the "Confirm destructive actions" setting unless the action is a
+    // critical delete that requires typing the element name; those always prompt.
     const app = useAppStore()
-    if (app.settingsLoaded && !app.settings.confirmDestructive) {
+    if (!requireText && app.settingsLoaded && !app.settings.confirmDestructive) {
       return Promise.resolve(true)
     }
     confirmState.value.resolve?.(false)
@@ -119,8 +128,9 @@ export const useUiStore = defineStore('ui', () => {
         open: true,
         title: options.title,
         message: options.message,
-        confirmLabel: options.confirmLabel ?? 'Confirm',
+        confirmLabel: options.confirmLabel ?? t('common.actions.confirm'),
         danger: options.danger ?? true,
+        requireText,
         resolve,
       }
     })

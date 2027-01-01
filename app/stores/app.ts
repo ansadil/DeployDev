@@ -7,9 +7,11 @@
  * @module stores/app
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Added persisted language state applied on settings load and save, and localized the unknown host fallback label
+ *   - 2027-01-01T10:21:19Z | by AI Agent | Added persisted theme state and applied the color theme alongside the accent on settings load and save
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added app lock state, unlock gating, sensitive data clearing on lock and password management actions
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Deduplicated in-flight host summary probes per host so slow SSH hosts are not probed concurrently
@@ -18,6 +20,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as api from '@/lib/api'
+import { setLocale, t } from '@/i18n'
 import type { AppLockState, AppSettings, DeploymentSummary, Host, HostSummary, Project } from '@/lib/types'
 
 /** Default settings used before the backend responds. */
@@ -25,6 +28,8 @@ const defaultSettings: AppSettings = {
   baseDir: '~/deploydev',
   pollInterval: 5000,
   accent: 'cyan',
+  theme: 'dark',
+  language: 'en',
   logLines: 300,
   confirmDestructive: true,
 }
@@ -73,7 +78,25 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * Loads settings from the backend and applies the accent.
+   * Applies the color theme setting (`dark` or `light`) to the document root.
+   *
+   * @returns {void}
+   */
+  function applyTheme(): void {
+    document.documentElement.dataset.theme = settings.value.theme === 'light' ? 'light' : 'dark'
+  }
+
+  /**
+   * Applies the interface language setting and document text direction.
+   *
+   * @returns {void}
+   */
+  function applyLanguage(): void {
+    setLocale(settings.value.language === 'ar' ? 'ar' : 'en')
+  }
+
+  /**
+   * Loads settings from the backend and applies the accent, theme and language.
    *
    * @returns {Promise<AppSettings>} Loaded settings.
    */
@@ -81,6 +104,8 @@ export const useAppStore = defineStore('app', () => {
     settings.value = await api.getSettings()
     settingsLoaded.value = true
     applyAccent()
+    applyTheme()
+    applyLanguage()
     return settings.value
   }
 
@@ -94,6 +119,8 @@ export const useAppStore = defineStore('app', () => {
     settings.value = await api.saveSettings(next)
     settingsLoaded.value = true
     applyAccent()
+    applyTheme()
+    applyLanguage()
     return settings.value
   }
 
@@ -262,7 +289,7 @@ export const useAppStore = defineStore('app', () => {
    * @returns {string} Host name or a fallback label.
    */
   function hostName(hostId: string): string {
-    return hostMap.value[hostId]?.name ?? 'Unknown host'
+    return hostMap.value[hostId]?.name ?? t('common.host.unknown')
   }
 
   return {
@@ -277,6 +304,8 @@ export const useAppStore = defineStore('app', () => {
     recentDeployments,
     hostMap,
     applyAccent,
+    applyTheme,
+    applyLanguage,
     loadSettings,
     saveSettings,
     loadLockState,

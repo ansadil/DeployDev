@@ -10,14 +10,17 @@
  * @module stores/guards
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized the dirty guard save failure message through the i18n catalog
+ *   - 2027-01-01T10:43:04Z | by AI Agent | Added ignoreAndLeave action to discard unsaved drafts and continue the pending action
  *   - 2026-12-31T07:42:00Z | by AI Agent | Allowed save-triggered navigation through concurrent confirmLeave checks while a save is in progress
  *   - 2026-12-31T07:35:00Z | by AI Agent | Created unsaved-changes guard registry with leave confirmation, save-and-go flow and navigation bypass support
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { t } from '@/i18n'
 
 /** One registered editor or form that may hold unsaved changes. */
 export interface UnsavedGuard {
@@ -203,7 +206,7 @@ export const useUnsavedGuardStore = defineStore('unsavedGuards', () => {
       for (const guard of dirty) {
         const saved = await guard.save()
         if (!saved) {
-          throw new Error(`${guard.label} could not be saved. Check the form and try again.`)
+          throw new Error(t('common.unsaved.saveFailed', { label: guard.label }))
         }
       }
       prompt.value = closedPrompt()
@@ -212,6 +215,22 @@ export const useUnsavedGuardStore = defineStore('unsavedGuards', () => {
       current.busy = false
       current.error = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
     }
+  }
+
+  /**
+   * Dismisses the prompt and allows the pending action to continue without saving.
+   *
+   * Resolves the leave check as true ("Ignore & go") so navigation, tab switches,
+   * modal closes, window close and actions proceed while dirty drafts are dropped.
+   * Ignored while a save is already running.
+   *
+   * @returns {void}
+   */
+  function ignoreAndLeave(): void {
+    const current = prompt.value
+    if (!current.open || current.busy) return
+    prompt.value = closedPrompt()
+    current.resolve?.(true)
   }
 
   /**
@@ -236,6 +255,7 @@ export const useUnsavedGuardStore = defineStore('unsavedGuards', () => {
     consumeNavigationBypass,
     confirmLeave,
     stay,
+    ignoreAndLeave,
     saveAndLeave,
     dismissPrompt,
   }

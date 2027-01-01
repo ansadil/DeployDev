@@ -11,9 +11,10 @@
  * @module components/hosts/ImageTagsModal
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T00:42:51Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the last image tag before removal deletes the image layers
  *   - 2026-12-31T00:42:51Z | by Eng.Adel Agent | Added an In use badge with container count when the image is referenced by containers
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Created image tags modal with add, inline rename and remove tag actions
  */
@@ -217,6 +218,7 @@ async function removeTag(tag: string): Promise<void> {
       ? 'This is the last tag on the image, so Docker will delete the image layers from the host as well. Containers already created from it keep running until recreated.'
       : 'This removes only this tag reference. Other tags and the image layers stay on the host.',
     confirmLabel: 'Remove tag',
+    ...(last ? { requireText: tag } : {}),
   })
   if (!ok) return
   error.value = ''

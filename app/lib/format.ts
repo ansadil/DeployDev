@@ -7,12 +7,14 @@
  * @module lib/format
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized relative time, duration and deployment action labels through the i18n catalog and locale-aware dates
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added formatting helpers and compose ps normalization utilities
  */
+import { locale, t } from '@/i18n'
 import type { LiveService } from './types'
 
 /**
@@ -25,7 +27,7 @@ export function formatDate(iso?: string | null): string {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return String(iso)
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(locale.value === 'ar' ? 'ar' : undefined, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -45,14 +47,14 @@ export function timeAgo(iso?: string | null): string {
   if (Number.isNaN(d)) return String(iso)
   const diff = Math.max(0, Date.now() - d)
   const sec = Math.floor(diff / 1000)
-  if (sec < 10) return 'just now'
-  if (sec < 60) return `${sec}s ago`
+  if (sec < 10) return t('common.time.justNow')
+  if (sec < 60) return t('common.time.secondsAgo', { n: sec })
   const min = Math.floor(sec / 60)
-  if (min < 60) return `${min}m ago`
+  if (min < 60) return t('common.time.minutesAgo', { n: min })
   const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr}h ago`
+  if (hr < 24) return t('common.time.hoursAgo', { n: hr })
   const days = Math.floor(hr / 24)
-  if (days < 30) return `${days}d ago`
+  if (days < 30) return t('common.time.daysAgo', { n: days })
   return formatDate(iso)
 }
 
@@ -64,12 +66,12 @@ export function timeAgo(iso?: string | null): string {
  */
 export function formatDuration(ms?: number | null): string {
   if (ms === null || ms === undefined) return '—'
-  if (ms < 1000) return `${ms}ms`
+  if (ms < 1000) return t('common.duration.ms', { n: ms })
   const sec = ms / 1000
-  if (sec < 60) return `${sec.toFixed(1)}s`
+  if (sec < 60) return t('common.duration.seconds', { n: sec.toFixed(1) })
   const min = Math.floor(sec / 60)
   const rest = Math.round(sec % 60)
-  return `${min}m ${rest}s`
+  return t('common.duration.minutesSeconds', { m: min, s: rest })
 }
 
 /**
@@ -207,18 +209,19 @@ export function stateTone(state: string): 'success' | 'warn' | 'danger' | 'muted
  */
 export function actionLabel(action: string): string {
   const map: Record<string, string> = {
-    deploy: 'Deploy project',
-    'deploy-service': 'Deploy service',
-    pull: 'Pull images',
-    start: 'Start',
-    stop: 'Stop',
-    restart: 'Restart',
-    recreate: 'Recreate',
-    down: 'Down',
-    'remove-service': 'Remove service',
-    scale: 'Scale',
+    deploy: 'common.history.deploy',
+    'deploy-service': 'common.history.deployService',
+    pull: 'common.history.pull',
+    start: 'common.history.start',
+    stop: 'common.history.stop',
+    restart: 'common.history.restart',
+    recreate: 'common.history.recreate',
+    down: 'common.history.down',
+    'remove-service': 'common.history.removeService',
+    scale: 'common.history.scale',
   }
-  return map[action] ?? action
+  const key = map[action]
+  return key ? t(key) : action
 }
 
 /**

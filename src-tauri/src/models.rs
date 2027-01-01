@@ -6,9 +6,10 @@
 //! @module models
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T06:58:20Z
+//! @lastModified 2027-01-01T10:21:19Z
 //!
 //! @changelog
+//!   - 2027-01-01T10:21:19Z | by AI Agent | Added the theme setting field with a dark default for existing stored settings
 //!   - 2026-12-31T06:58:20Z | by AI Agent | Added project file browser DTOs for folder listings, entries and bounded read-only file previews
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState model exposing whether app lock is enabled and currently locked
@@ -524,6 +525,20 @@ pub struct StackRunResult {
     pub exit_code: i32,
 }
 
+/// Returns the default color theme key for settings without a stored theme.
+///
+/// @returns {String} Default theme key (`dark`).
+fn default_theme() -> String {
+    "dark".into()
+}
+
+/// Returns the default interface language for settings without a stored language.
+///
+/// @returns {String} Default language code (`en`).
+fn default_language() -> String {
+    "en".into()
+}
+
 /// Persisted application settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -534,6 +549,12 @@ pub struct AppSettings {
     pub poll_interval: u32,
     /// Accent color key.
     pub accent: String,
+    /// Color theme key (`dark` or `light`).
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Interface language code (`en` or `ar`).
+    #[serde(default = "default_language")]
+    pub language: String,
     /// Number of log lines requested when following logs.
     pub log_lines: u32,
     /// Require confirmation for destructive actions.
@@ -549,6 +570,8 @@ impl Default for AppSettings {
             base_dir: "~/deploydev".into(),
             poll_interval: 5000,
             accent: "cyan".into(),
+            theme: "dark".into(),
+            language: "en".into(),
             log_lines: 300,
             confirm_destructive: true,
         }

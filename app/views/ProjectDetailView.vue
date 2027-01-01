@@ -12,9 +12,11 @@
  * @module views/ProjectDetailView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized ProjectDetailView strings to Arabic and added RTL-safe layout classes
+ *   - 2027-01-01T10:35:10Z | by AI Agent | Routed deploy, compose actions and header Edit through the unsaved-changes Save & go prompt so dirty drafts are saved before acting
  *   - 2026-12-31T07:42:00Z | by AI Agent | Routed workspace sub-tab changes through an unsaved-changes prompt and bypassed the leave guard after project deletion
  *   - 2026-12-31T07:02:00Z | by AI Agent | Added Files workspace tab hosting the project working directory browser
  *   - 2026-12-31T00:28:55Z | by Eng.Adel Agent | Added Edit service action on overview service cards wired to the compose service form modal
@@ -22,6 +24,7 @@
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created project workspace with deploy controls, service lifecycle actions, live status, monitoring and log streaming
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
   mdiAlertCircle,
@@ -72,6 +75,7 @@ type ProjectTab = 'overview' | 'compose' | 'env' | 'files' | 'history' | 'settin
 
 const route = useRoute()
 const router = useRouter()
+const { t, locale } = useI18n()
 const app = useAppStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -122,15 +126,22 @@ let statusTimer: number | undefined
 /** True while a background compose status poll is still in flight. */
 let statusPollBusy = false
 
-/** Workspace tabs for a project. */
+/** Workspace tabs for a project with translation keys resolved in the template. */
 const tabs = [
-  { key: 'overview', label: 'Deploy & services', icon: mdiRocketLaunchOutline },
-  { key: 'compose', label: 'Compose YAML', icon: mdiFileCodeOutline },
-  { key: 'env', label: 'Env files', icon: mdiFolderOutline },
-  { key: 'files', label: 'Files', icon: mdiFileTreeOutline },
-  { key: 'history', label: 'History', icon: mdiHistory },
-  { key: 'settings', label: 'Settings', icon: mdiCogOutline },
+  { key: 'overview', labelKey: 'projects.detail.tabs.overview', icon: mdiRocketLaunchOutline },
+  { key: 'compose', labelKey: 'projects.detail.tabs.compose', icon: mdiFileCodeOutline },
+  { key: 'env', labelKey: 'projects.detail.tabs.env', icon: mdiFolderOutline },
+  { key: 'files', labelKey: 'projects.detail.tabs.files', icon: mdiFileTreeOutline },
+  { key: 'history', labelKey: 'projects.detail.tabs.history', icon: mdiHistory },
+  { key: 'settings', labelKey: 'projects.detail.tabs.settings', icon: mdiCogOutline },
 ] as const
+
+/**
+ * True when the active locale renders right-to-left.
+ *
+ * @returns {boolean} Whether directional icons should be mirrored.
+ */
+const isRtl = computed(() => locale.value === 'ar')
 
 /** Host that receives this project's deployments. */
 const host = computed(() => (project.value ? app.hostMap[project.value.hostId] ?? null : null))
@@ -160,7 +171,7 @@ const statusHint = computed(() => {
   if (!status.value || status.value.ok) return ''
   const err = status.value.error ?? ''
   if (/no configuration file|not found|no such file|does not exist/i.test(err)) {
-    return 'Compose files have not been synced to the host yet. Deploy the project once to create them.'
+    return t('projects.detail.composeNotSynced')
   }
   return err
 })
@@ -281,11 +292,12 @@ async function finishOperation(dep: Deployment | undefined): Promise<void> {
     return
   }
   if (dep.status === 'success') {
-    ui.toast(`${actionLabel(dep.action)}${dep.service ? ` (${dep.service})` : ''} succeeded`, 'success')
+    const action = `${actionLabel(dep.action)}${dep.service ? ` (${dep.service})` : ''}`
+    ui.toast(t('projects.detail.toasts.succeeded', { action }), 'success')
   } else if (dep.status === 'cancelled') {
-    ui.toast(`${actionLabel(dep.action)} cancelled`, 'info')
+    ui.toast(t('projects.detail.toasts.cancelled', { action: actionLabel(dep.action) }), 'info')
   } else {
-    ui.toast(`${actionLabel(dep.action)} failed — open history for the log`, 'error')
+    ui.toast(t('projects.detail.toasts.failed', { action: actionLabel(dep.action) }), 'error')
   }
   await loadProject(true)
   await loadStatus(false, true)
@@ -299,9 +311,11 @@ async function finishOperation(dep: Deployment | undefined): Promise<void> {
  */
 async function deployAll(): Promise<void> {
   if (op.running.value || !project.value) return
+  const ok = await guards.confirmLeave()
+  if (!ok) return
   await op.run(
-    `Deploy · ${project.value.name}`,
-    `docker compose up -d · ${selectedEnvs.value.map((e) => e.name).join(', ') || 'no env file'}`,
+    t('projects.detail.opTitles.deploy', { name: project.value.name }),
+    `docker compose up -d · ${selectedEnvs.value.map((e) => e.name).join(', ') || t('projects.detail.noEnvFile')}`,
     (opId, onChunk) =>
       api.deployProject({
         projectId: projectId.value,
@@ -324,8 +338,10 @@ async function deployAll(): Promise<void> {
  */
 async function deployService(svc: ComposeService, build = false): Promise<void> {
   if (op.running.value || !project.value) return
+  const ok = await guards.confirmLeave()
+  if (!ok) return
   await op.run(
-    `Deploy service · ${svc.name}`,
+    t('projects.detail.opTitles.deployService', { name: svc.name }),
     `docker compose up -d${build || options.build ? ' --build' : ''} ${svc.name}`,
     (opId, onChunk) =>
       api.deployProject({
@@ -350,21 +366,23 @@ async function deployService(svc: ComposeService, build = false): Promise<void> 
  */
 async function runCompose(action: string, service: string | null, extra: DeployOptions = {}): Promise<void> {
   if (op.running.value || !project.value) return
+  const proceed = await guards.confirmLeave()
+  if (!proceed) return
   if (action === 'down') {
     const ok = await ui.confirm({
-      title: `Take “${project.value.name}” down?`,
+      title: t('projects.detail.downConfirmTitle', { name: project.value.name }),
       message: removeVolumes.value
-        ? 'All containers and networks are removed AND named volumes declared in the compose file are deleted.'
-        : 'All containers and the default network are stopped and removed. Named volumes are kept.',
-      confirmLabel: 'Compose down',
+        ? t('projects.detail.downConfirmVolumes')
+        : t('projects.detail.downConfirmKeep'),
+      confirmLabel: t('projects.detail.composeDown'),
     })
     if (!ok) return
   }
   if (action === 'remove-service' && service) {
     const ok = await ui.confirm({
-      title: `Remove service container “${service}”?`,
-      message: 'Its container is stopped and removed. The service stays in the compose file and can be redeployed at any time.',
-      confirmLabel: 'Remove service',
+      title: t('projects.detail.removeContainerTitle', { service }),
+      message: t('projects.detail.removeContainerMessage'),
+      confirmLabel: t('common.history.removeService'),
     })
     if (!ok) return
   }
@@ -411,7 +429,7 @@ function openScale(name: string): void {
 async function applyScale(): Promise<void> {
   const replicas = Math.round(Number(scaleValue.value))
   if (!Number.isFinite(replicas) || replicas < 1 || replicas > 100) {
-    ui.toast('Replica count must be between 1 and 100', 'error')
+    ui.toast(t('projects.detail.replicaError'), 'error')
     return
   }
   scaleOpen.value = false
@@ -427,7 +445,7 @@ async function applyScale(): Promise<void> {
 async function followLogs(service: string): Promise<void> {
   if (op.running.value) return
   await op.run(
-    `Logs · ${service}`,
+    t('projects.detail.opTitles.logs', { service }),
     'docker compose logs --follow --timestamps',
     (opId, onChunk) =>
       api.serviceLogs({
@@ -454,6 +472,17 @@ function onProjectUpdated(fresh: Project): void {
   if (tab.value === 'compose' || tab.value === 'env') {
     void loadStatus(true, true)
   }
+}
+
+/**
+ * Prompts to save dirty drafts before opening the project edit modal.
+ *
+ * @returns {Promise<void>} Resolves when the modal opens or the prompt is cancelled.
+ */
+async function openProjectEdit(): Promise<void> {
+  const ok = await guards.confirmLeave()
+  if (!ok) return
+  editOpen.value = true
 }
 
 /**
@@ -573,7 +602,7 @@ watch(tab, (value) => {
     <!-- Loading -->
     <section v-if="loading && !project" class="glass flex items-center justify-center gap-2 py-20 text-sm text-slate-400">
       <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-      Loading project…
+      {{ t('projects.detail.loading') }}
     </section>
 
     <!-- Not found / error -->
@@ -581,19 +610,19 @@ watch(tab, (value) => {
       <div class="glass-soft flex h-14 w-14 items-center justify-center text-slate-400">
         <MdiIcon :path="mdiLayersOutline" :size="28" />
       </div>
-      <h2 class="text-lg font-bold text-white">Project unavailable</h2>
-      <p class="max-w-md text-sm text-slate-400">{{ loadError || 'This project may have been deleted.' }}</p>
+      <h2 class="text-lg font-bold text-white">{{ t('projects.detail.unavailable') }}</h2>
+      <p class="max-w-md text-sm text-slate-400">{{ loadError || t('projects.detail.deletedHint') }}</p>
       <button class="btn btn-primary" type="button" @click="goBack">
-        <MdiIcon :path="mdiArrowLeft" :size="16" />
-        Back to projects
+        <MdiIcon :path="mdiArrowLeft" :size="16" :class="{ 'rotate-180': isRtl }" />
+        {{ t('projects.detail.backToProjects') }}
       </button>
     </section>
 
     <template v-else>
       <!-- Header -->
       <section class="glass flex flex-wrap items-center gap-4 p-5">
-        <button class="btn btn-ghost btn-icon" type="button" title="Back to projects" @click="goBack">
-          <MdiIcon :path="mdiArrowLeft" :size="20" />
+        <button class="btn btn-ghost btn-icon" type="button" :title="t('projects.detail.backToProjects')" @click="goBack">
+          <MdiIcon :path="mdiArrowLeft" :size="20" :class="{ 'rotate-180': isRtl }" />
         </button>
         <div
           class="accent-grad flex h-12 w-12 flex-none items-center justify-center rounded-2xl text-slate-950"
@@ -613,35 +642,35 @@ watch(tab, (value) => {
               :state="lastDeploy.status"
               :label="`${actionLabel(lastDeploy.action)} ${lastDeploy.status} · ${timeAgo(lastDeploy.startedAt)}`"
             />
-            <span v-else class="pill">Never deployed</span>
+            <span v-else class="pill">{{ t('projects.detail.neverDeployed') }}</span>
           </div>
           <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-slate-400">
-            <span class="truncate">{{ project.description || 'No description' }}</span>
+            <span class="truncate">{{ project.description || t('projects.detail.noDescription') }}</span>
             <span class="text-slate-600">·</span>
             <span class="truncate">
-              Host:
+              {{ t('projects.detail.hostLabel') }}
               <button
                 class="accent-text font-semibold hover:underline"
                 type="button"
                 @click="router.push(`/hosts/${project.hostId}`)"
               >
-                {{ host?.name ?? 'Unknown host' }}
+                {{ host?.name ?? t('common.host.unknown') }}
               </button>
-              <span class="mono text-slate-500"> ({{ host?.kind === 'local' ? 'local' : 'SSH' }})</span>
+              <span class="mono text-slate-500"> ({{ host?.kind === 'local' ? t('projects.detail.localHost') : 'SSH' }})</span>
             </span>
           </p>
         </div>
-        <button class="btn" type="button" @click="editOpen = true">
+        <button class="btn" type="button" @click="openProjectEdit">
           <MdiIcon :path="mdiPencil" :size="16" />
-          Edit
+          {{ t('common.actions.edit') }}
         </button>
         <button class="btn" type="button" :disabled="statusLoading" @click="loadStatus(true)">
           <MdiIcon :path="mdiRefresh" :size="16" :class="{ spin: statusLoading }" />
-          Refresh status
+          {{ t('projects.detail.refreshStatus') }}
         </button>
         <button class="btn btn-primary" type="button" :disabled="busy" @click="deployAll">
           <MdiIcon :path="mdiCloudUploadOutline" :size="17" />
-          Deploy project
+          {{ t('projects.detail.deployProject') }}
         </button>
       </section>
 
@@ -656,7 +685,7 @@ watch(tab, (value) => {
           @click="selectTab(item.key)"
         >
           <MdiIcon :path="item.icon" :size="16" class="subtab-icon" />
-          {{ item.label }}
+          {{ t(item.labelKey) }}
           <span
             v-if="item.key === 'overview' && project.services.length"
             class="rounded-full bg-white/8 px-1.5 py-0.5 text-[10px] font-bold text-slate-400"
@@ -672,7 +701,7 @@ watch(tab, (value) => {
         <section class="glass-soft grid grid-cols-1 gap-4 p-4 xl:grid-cols-[1fr_280px]">
           <div class="space-y-4">
             <div>
-              <p class="label">Environment files for this operation</p>
+              <p class="label">{{ t('projects.detail.envFilesForOperation') }}</p>
               <div v-if="project.envFiles.length" class="flex flex-wrap gap-1.5">
                 <button
                   v-for="file in project.envFiles"
@@ -688,60 +717,60 @@ watch(tab, (value) => {
                 </button>
               </div>
               <p v-else class="text-xs text-slate-500">
-                No env files yet —
-                <button class="accent-text font-semibold hover:underline" type="button" @click="selectTab('env')">create one</button>
-                to inject variables into compose.
+                {{ t('projects.detail.noEnvFilesPrefix') }}
+                <button class="accent-text font-semibold hover:underline" type="button" @click="selectTab('env')">{{ t('projects.detail.createOne') }}</button>
+                {{ t('projects.detail.noEnvFilesSuffix') }}
               </p>
-              <p class="field-hint">Selected files are written next to the compose file and passed with --env-file in order.</p>
+              <p class="field-hint">{{ t('projects.detail.envSelectionHint') }}</p>
             </div>
 
             <div>
-              <p class="label">Deploy options</p>
+              <p class="label">{{ t('projects.detail.deployOptions') }}</p>
               <div class="flex flex-wrap gap-x-4 gap-y-2">
                 <label class="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-200">
                   <input v-model="options.build" type="checkbox" class="checkbox" />
-                  Build images <span class="text-slate-500">(--build)</span>
+                  {{ t('projects.detail.buildImages') }} <span class="text-slate-500">(--build)</span>
                 </label>
                 <label class="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-200">
                   <input v-model="options.pull" type="checkbox" class="checkbox" />
-                  Pull latest images <span class="text-slate-500">(--pull always)</span>
+                  {{ t('projects.detail.pullLatest') }} <span class="text-slate-500">(--pull always)</span>
                 </label>
                 <label class="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-200">
                   <input v-model="options.forceRecreate" type="checkbox" class="checkbox" />
-                  Force recreate
+                  {{ t('projects.detail.forceRecreate') }}
                 </label>
                 <label class="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-200">
                   <input v-model="options.removeOrphans" type="checkbox" class="checkbox" />
-                  Remove orphans
+                  {{ t('projects.detail.removeOrphans') }}
                 </label>
               </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3">
-              <span class="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Project actions</span>
+              <span class="me-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ t('projects.detail.projectActions') }}</span>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('start', null)">
                 <MdiIcon :path="mdiRocketLaunchOutline" :size="14" />
-                Start all
+                {{ t('projects.detail.startAll') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('restart', null)">
                 <MdiIcon :path="mdiRestart" :size="14" />
-                Restart all
+                {{ t('projects.detail.restartAll') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('stop', null)">
                 <MdiIcon :path="mdiStop" :size="14" />
-                Stop all
+                {{ t('projects.detail.stopAll') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('pull', null)">
                 <MdiIcon :path="mdiDownload" :size="14" />
-                Pull all
+                {{ t('projects.detail.pullAll') }}
               </button>
-              <label class="ml-1 flex cursor-pointer items-center gap-1.5 text-[11.5px] text-rose-200/80">
+              <label class="ms-1 flex cursor-pointer items-center gap-1.5 text-[11.5px] text-rose-200/80">
                 <input v-model="removeVolumes" type="checkbox" class="checkbox" />
-                with volumes
+                {{ t('projects.detail.withVolumes') }}
               </label>
               <button class="btn btn-danger btn-sm" type="button" :disabled="busy" @click="runCompose('down', null)">
                 <MdiIcon :path="mdiStop" :size="14" />
-                Compose down
+                {{ t('projects.detail.composeDown') }}
               </button>
             </div>
           </div>
@@ -749,7 +778,7 @@ watch(tab, (value) => {
           <!-- Deploy call-to-action -->
           <div class="glass-inset flex flex-col justify-between gap-3 p-4">
             <div>
-              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Latest deployment</p>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ t('projects.detail.latestDeployment') }}</p>
               <template v-if="lastDeploy">
                 <p class="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-bold text-white">
                   {{ actionLabel(lastDeploy.action) }}
@@ -762,13 +791,17 @@ watch(tab, (value) => {
                 <p v-if="lastDeploy.error" class="mt-1 line-clamp-3 text-[11.5px] text-rose-300">{{ lastDeploy.error }}</p>
               </template>
               <p v-else class="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
-                This project has not been deployed yet. Sync and start it on
-                <span class="font-semibold text-slate-200">{{ host?.name ?? 'the target host' }}</span>.
+                {{ t('projects.detail.notDeployedPrefix') }}
+                <span class="font-semibold text-slate-200">{{ host?.name ?? t('projects.detail.targetHostFallback') }}</span>.
               </p>
             </div>
             <button class="btn btn-primary w-full" type="button" :disabled="busy" @click="deployAll">
               <MdiIcon :path="mdiCloudUploadOutline" :size="17" />
-              Deploy {{ selectedEnvs.length ? `with ${selectedEnvs.map((e) => e.name).join(', ')}` : 'project' }}
+              {{
+                selectedEnvs.length
+                  ? t('projects.detail.deployWithEnvs', { envs: selectedEnvs.map((e) => e.name).join(', ') })
+                  : t('projects.detail.deployProject')
+              }}
             </button>
             <p class="flex items-start gap-1.5 text-[11px] leading-snug text-slate-500">
               <MdiIcon :path="mdiServerNetwork" :size="13" class="mt-0.5 flex-none" />
@@ -789,22 +822,22 @@ watch(tab, (value) => {
         <!-- Services -->
         <section class="space-y-2.5">
           <div class="flex items-center justify-between px-1">
-            <h2 class="text-sm font-bold text-white">Services</h2>
+            <h2 class="text-sm font-bold text-white">{{ t('projects.detail.services') }}</h2>
             <button class="text-[11.5px] font-semibold text-slate-400 transition hover:accent-text" type="button" @click="selectTab('compose')">
-              Edit compose YAML
+              {{ t('projects.detail.editComposeYaml') }}
             </button>
           </div>
 
           <div v-if="project.services.length === 0" class="glass-soft flex flex-col items-center gap-2 px-6 py-10 text-center">
             <MdiIcon :path="mdiFileCodeOutline" :size="30" class="text-slate-500" />
-            <p class="text-sm font-semibold text-slate-300">No services defined yet</p>
+            <p class="text-sm font-semibold text-slate-300">{{ t('projects.detail.noServicesTitle') }}</p>
             <p class="max-w-md text-xs leading-relaxed text-slate-500">
-              Add a top-level <span class="mono accent-text">services:</span> mapping in the compose file, then come back to deploy
-              each service individually or all at once.
+              {{ t('projects.detail.noServicesPrefix') }} <span class="mono accent-text" dir="ltr">services:</span>
+              {{ t('projects.detail.noServicesSuffix') }}
             </p>
             <button class="btn btn-primary btn-sm mt-1" type="button" @click="selectTab('compose')">
               <MdiIcon :path="mdiFileCodeOutline" :size="15" />
-              Open compose editor
+              {{ t('projects.detail.openComposeEditor') }}
             </button>
           </div>
 
@@ -825,14 +858,14 @@ watch(tab, (value) => {
                     :state="liveOf(svc.name)?.state ?? 'unknown'"
                     :label="liveOf(svc.name)?.status || liveOf(svc.name)?.state"
                   />
-                  <span v-else class="pill">not deployed</span>
+                  <span v-else class="pill">{{ t('projects.detail.notDeployed') }}</span>
                   <StatusPill
                     v-if="liveOf(svc.name)?.health"
                     :state="liveOf(svc.name)?.health ?? ''"
                     :label="liveOf(svc.name)?.health"
                     tone="accent"
                   />
-                  <span v-if="svc.build" class="pill pill-warn pill-sm">build</span>
+                  <span v-if="svc.build" class="pill pill-warn pill-sm">{{ t('projects.composeEditor.buildBadge') }}</span>
                 </div>
                 <p class="mono mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-slate-400">
                   <span v-if="svc.image" class="truncate">{{ svc.image }}</span>
@@ -847,7 +880,7 @@ watch(tab, (value) => {
                     {{ liveOf(svc.name)?.ports }}
                   </span>
                   <span v-for="dep in svc.dependsOn" :key="dep" class="chip chip-tag">
-                    depends on {{ dep }}
+                    {{ t('projects.detail.dependsOn', { dep }) }}
                   </span>
                 </div>
               </div>
@@ -856,52 +889,52 @@ watch(tab, (value) => {
             <div class="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
               <button class="btn btn-sm" type="button" :disabled="busy" @click="openServiceEdit(svc.name)">
                 <MdiIcon :path="mdiPencil" :size="14" />
-                Edit service
+                {{ t('projects.detail.editService') }}
               </button>
               <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="deployService(svc)">
                 <MdiIcon :path="mdiCloudUploadOutline" :size="15" />
-                Deploy service
+                {{ t('projects.detail.deployService') }}
               </button>
               <button v-if="svc.build" class="btn btn-sm" type="button" :disabled="busy" @click="deployService(svc, true)">
                 <MdiIcon :path="mdiRestart" :size="14" />
-                Build &amp; deploy
+                {{ t('projects.detail.buildAndDeploy') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('start', svc.name)">
                 <MdiIcon :path="mdiRocketLaunchOutline" :size="14" />
-                Start
+                {{ t('common.history.start') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('stop', svc.name)">
                 <MdiIcon :path="mdiStop" :size="14" />
-                Stop
+                {{ t('common.history.stop') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('restart', svc.name)">
                 <MdiIcon :path="mdiRestart" :size="14" />
-                Restart
+                {{ t('common.history.restart') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('recreate', svc.name)">
                 <MdiIcon :path="mdiTune" :size="14" />
-                Recreate
+                {{ t('common.history.recreate') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="runCompose('pull', svc.name)">
                 <MdiIcon :path="mdiDownload" :size="14" />
-                Pull
+                {{ t('projects.detail.pull') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="followLogs(svc.name)">
                 <MdiIcon :path="mdiConsole" :size="14" />
-                Follow logs
+                {{ t('projects.detail.followLogs') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="busy" @click="openScale(svc.name)">
                 <MdiIcon :path="mdiScaleBalance" :size="14" />
-                Scale
+                {{ t('projects.detail.scale') }}
               </button>
               <button
-                class="btn btn-ghost btn-danger-ghost btn-sm ml-auto"
+                class="btn btn-ghost btn-danger-ghost btn-sm ms-auto"
                 type="button"
                 :disabled="busy"
                 @click="runCompose('remove-service', svc.name)"
               >
                 <MdiIcon :path="mdiDeleteOutline" :size="14" />
-                Remove service
+                {{ t('common.history.removeService') }}
               </button>
             </div>
           </article>
@@ -931,7 +964,7 @@ watch(tab, (value) => {
       <!-- Scale modal -->
       <BaseModal
         :open="scaleOpen"
-        title="Scale service"
+        :title="t('projects.detail.scaleTitle')"
         :subtitle="`docker compose up -d --scale ${scaleService}=N`"
         :icon="mdiScaleBalance"
         width="max-w-md"
@@ -939,17 +972,17 @@ watch(tab, (value) => {
       >
         <div class="space-y-3">
           <p class="text-sm text-slate-300">
-            Set how many containers should run for <span class="font-bold text-white">{{ scaleService }}</span>.
+            {{ t('projects.detail.scaleBodyPrefix') }} <span class="font-bold text-white">{{ scaleService }}</span>.
           </p>
           <div>
-            <label class="label">Replicas</label>
-            <input v-model.number="scaleValue" class="input mono" type="number" min="1" max="100" />
+            <label class="label">{{ t('projects.detail.replicas') }}</label>
+            <input v-model.number="scaleValue" class="input mono" dir="ltr" type="number" min="1" max="100" />
           </div>
-          <p class="field-hint">Port publishing may conflict when scaling beyond one replica unless ports are omitted.</p>
+          <p class="field-hint">{{ t('projects.detail.scaleHint') }}</p>
         </div>
         <template #footer>
-          <button class="btn" type="button" @click="scaleOpen = false">Cancel</button>
-          <button class="btn btn-primary" type="button" @click="applyScale">Scale service</button>
+          <button class="btn" type="button" @click="scaleOpen = false">{{ t('common.actions.cancel') }}</button>
+          <button class="btn btn-primary" type="button" @click="applyScale">{{ t('projects.detail.scaleConfirm') }}</button>
         </template>
       </BaseModal>
 

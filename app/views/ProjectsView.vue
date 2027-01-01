@@ -10,12 +10,16 @@
  * @module views/ProjectsView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the project name in the delete confirmation dialog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized ProjectsView strings to Arabic and added RTL-safe layout classes
+ *   - 2027-01-01T10:35:10Z | by AI Agent | Reacted to create query changes so the sidebar New project action also opens the modal when already on the projects list
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created projects inventory view with search, deployment status cards and create/edit/delete flows
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
   mdiCubeOutline,
@@ -40,6 +44,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const app = useAppStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
@@ -71,6 +76,32 @@ const totals = computed(() => ({
   services: app.projects.reduce((sum, p) => sum + p.services.length, 0),
   envFiles: app.projects.reduce((sum, p) => sum + p.envFiles.length, 0),
 }))
+
+/**
+ * Localized header summary combining project, service and env file counts.
+ *
+ * @returns {string} Summary line shown under the view title.
+ */
+const summaryText = computed(() => {
+  const projectCount = app.projects.length
+  const serviceCount = totals.value.services
+  const envCount = totals.value.envFiles
+  const projectsLabel =
+    projectCount === 1
+      ? t('projects.view.projectOne', { n: projectCount })
+      : t('projects.view.projectMany', { n: projectCount })
+  const servicesLabel =
+    serviceCount === 1
+      ? t('projects.view.serviceOne', { n: serviceCount })
+      : t('projects.view.serviceMany', { n: serviceCount })
+  const envFilesLabel =
+    envCount === 1 ? t('projects.view.envFileOne', { n: envCount }) : t('projects.view.envFileMany', { n: envCount })
+  return t('projects.view.summary', {
+    projects: projectsLabel,
+    services: servicesLabel,
+    envFiles: envFilesLabel,
+  })
+})
 
 /**
  * Loads projects and hosts from the backend.
@@ -140,19 +171,19 @@ async function onSaved(project: Project): Promise<void> {
  */
 async function remove(project: Project): Promise<void> {
   const ok = await ui.confirm({
-    title: `Delete project “${project.name}”?`,
-    message:
-      'The project, its env files and deployment history are removed. Containers on the host keep running until you bring them down.',
-    confirmLabel: 'Delete project',
+    title: t('projects.view.deleteConfirmTitle', { name: project.name }),
+    message: t('projects.view.deleteConfirmMessage'),
+    confirmLabel: t('projects.view.deleteConfirmLabel'),
+    requireText: project.name,
   })
   if (!ok) return
   try {
     await api.deleteProject(project.id)
     const path = `/projects/${project.id}`
-    if (workspace.tabs.some((t) => t.path === path)) {
+    if (workspace.tabs.some((tab) => tab.path === path)) {
       await workspace.close(path, router)
     }
-    ui.toast(`Project “${project.name}” deleted`, 'success')
+    ui.toast(t('projects.view.deletedToast', { name: project.name }), 'success')
     await app.loadProjects()
     void app.loadRecent()
   } catch (e: unknown) {
@@ -167,6 +198,15 @@ onMounted(async () => {
     void router.replace({ path: '/projects' })
   }
 })
+
+watch(
+  () => route.query.create,
+  (value) => {
+    if (value !== '1') return
+    openCreate()
+    void router.replace({ path: '/projects' })
+  },
+)
 </script>
 
 <template>
@@ -177,35 +217,30 @@ onMounted(async () => {
         <MdiIcon :path="mdiLayersOutline" :size="26" />
       </div>
       <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-extrabold tracking-tight text-white">Deployment projects</h1>
-        <p class="mt-0.5 text-sm text-slate-400">
-          {{ app.projects.length }} project{{ app.projects.length === 1 ? '' : 's' }} · {{ totals.services }} service{{
-            totals.services === 1 ? '' : 's'
-          }}
-          · {{ totals.envFiles }} env file{{ totals.envFiles === 1 ? '' : 's' }}
-        </p>
+        <h1 class="text-xl font-extrabold tracking-tight text-white">{{ t('projects.view.title') }}</h1>
+        <p class="mt-0.5 text-sm text-slate-400">{{ summaryText }}</p>
       </div>
       <button class="btn" type="button" @click="load">
         <MdiIcon :path="mdiRefresh" :size="16" :class="{ spin: loading }" />
-        Refresh
+        {{ t('common.actions.refresh') }}
       </button>
       <button class="btn btn-primary" type="button" @click="openCreate">
         <MdiIcon :path="mdiPlus" :size="17" />
-        New project
+        {{ t('common.shell.newProject') }}
       </button>
     </section>
 
     <!-- Search -->
     <section v-if="app.projects.length > 0" class="glass-soft flex items-center gap-3 px-3.5 py-2.5">
       <MdiIcon :path="mdiMagnify" :size="18" class="flex-none text-slate-500" />
-      <input v-model="query" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" placeholder="Search projects, hosts or descriptions…" />
-      <span class="flex-none text-[11.5px] font-semibold text-slate-500">{{ filtered.length }} shown</span>
+      <input v-model="query" class="min-w-0 flex-1 border-0 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500" :placeholder="t('projects.view.searchPlaceholder')" />
+      <span class="flex-none text-[11.5px] font-semibold text-slate-500">{{ t('projects.view.shown', { count: filtered.length }) }}</span>
     </section>
 
     <!-- Loading -->
     <section v-if="loading && app.projects.length === 0" class="glass flex items-center justify-center gap-2 py-16 text-sm text-slate-400">
       <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-      Loading projects…
+      {{ t('projects.view.loading') }}
     </section>
 
     <!-- Empty state -->
@@ -214,25 +249,24 @@ onMounted(async () => {
         <MdiIcon :path="mdiRocketLaunchOutline" :size="34" />
       </div>
       <div>
-        <h2 class="text-lg font-bold text-white">No projects yet</h2>
+        <h2 class="text-lg font-bold text-white">{{ t('projects.view.emptyTitle') }}</h2>
         <p class="mx-auto mt-1 max-w-md text-sm leading-relaxed text-slate-400">
-          Create a project to store compose YAML, multiple env files and deployment history. Deploy the whole stack or a
-          single service at a time with live logs.
+          {{ t('projects.view.emptyBody') }}
         </p>
       </div>
       <button class="btn btn-primary" type="button" :disabled="app.hosts.length === 0" @click="openCreate">
         <MdiIcon :path="mdiPlus" :size="17" />
-        Create your first project
+        {{ t('projects.view.createFirst') }}
       </button>
       <p v-if="app.hosts.length === 0" class="text-xs text-amber-300">
-        Add a Docker host first — projects always deploy to a host.
+        {{ t('projects.view.addHostFirst') }}
       </p>
     </section>
 
     <!-- Grid -->
     <section v-else-if="filtered.length === 0" class="glass-soft flex flex-col items-center gap-2 py-12 text-center">
       <MdiIcon :path="mdiMagnify" :size="28" class="text-slate-500" />
-      <p class="text-sm font-semibold text-slate-300">No projects match “{{ query }}”</p>
+      <p class="text-sm font-semibold text-slate-300">{{ t('projects.view.noMatch', { query }) }}</p>
     </section>
 
     <section v-else class="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -258,10 +292,10 @@ onMounted(async () => {
                 :state="project.lastDeployment.status"
                 :label="project.lastDeployment.status"
               />
-              <span v-else class="pill pill-sm">never deployed</span>
+              <span v-else class="pill pill-sm">{{ t('projects.view.neverDeployed') }}</span>
             </div>
             <p class="mt-1 line-clamp-1 text-[12.5px] text-slate-400">
-              {{ project.description || 'No description' }}
+              {{ project.description || t('projects.view.noDescription') }}
             </p>
             <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-500">
               <span class="inline-flex items-center gap-1">
@@ -273,19 +307,19 @@ onMounted(async () => {
                 class="inline-flex items-center gap-1"
                 :class="app.summaries[project.hostId].online ? 'text-emerald-400/90' : 'text-rose-400/90'"
               >
-                · {{ app.summaries[project.hostId].online ? 'online' : 'offline' }}
+                · {{ t(app.summaries[project.hostId].online ? 'projects.view.online' : 'projects.view.offline') }}
               </span>
               <span class="mono truncate">· {{ project.workDir }}</span>
             </p>
           </div>
           <div class="flex flex-none items-center gap-1.5">
-            <button class="btn btn-ghost btn-icon btn-sm" type="button" title="Edit project" @click.stop="openEdit(project)">
+            <button class="btn btn-ghost btn-icon btn-sm" type="button" :title="t('projects.view.editTitle')" @click.stop="openEdit(project)">
               <MdiIcon :path="mdiPencil" :size="16" />
             </button>
             <button
               class="btn btn-ghost btn-danger-ghost btn-icon btn-sm"
               type="button"
-              title="Delete project"
+              :title="t('projects.view.deleteTitle')"
               @click.stop="remove(project)"
             >
               <MdiIcon :path="mdiTrashCanOutline" :size="16" />
@@ -299,7 +333,7 @@ onMounted(async () => {
             {{ svc.name }}
           </span>
           <span v-if="project.services.length > 6" class="chip chip-tag">+{{ project.services.length - 6 }}</span>
-          <span v-if="project.services.length === 0" class="chip chip-tag text-slate-500">no services yet</span>
+          <span v-if="project.services.length === 0" class="chip chip-tag text-slate-500">{{ t('projects.view.noServices') }}</span>
         </div>
 
         <div class="flex items-center gap-2 border-t border-white/[0.06] pt-3 text-[11.5px] text-slate-400">
@@ -308,9 +342,9 @@ onMounted(async () => {
             <span>· {{ timeAgo(project.lastDeployment.startedAt) }}</span>
             <span>· {{ formatDuration(project.lastDeployment.durationMs) }}</span>
           </template>
-          <span v-else>Ready for its first deployment</span>
-          <span class="ml-auto inline-flex items-center gap-1 font-semibold text-slate-500 transition group-hover:accent-text">
-            Open workspace →
+          <span v-else>{{ t('projects.view.readyFirstDeploy') }}</span>
+          <span class="ms-auto inline-flex items-center gap-1 font-semibold text-slate-500 transition group-hover:accent-text">
+            {{ t('projects.view.openWorkspace') }}
           </span>
         </div>
       </article>

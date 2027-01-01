@@ -10,14 +10,16 @@
  * @module components/ProjectFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized ProjectFormModal strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created project create/edit modal with host selection and compose starter editor
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiLayersOutline, mdiServerNetwork } from '@mdi/js'
 import CodeEditor from '@/components/ui/CodeEditor.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -32,6 +34,7 @@ import { useUiStore } from '@/stores/ui'
 const props = withDefaults(defineProps<{ open: boolean; project?: Project | null }>(), { project: null })
 const emit = defineEmits<{ (e: 'close'): void; (e: 'saved', project: Project): void }>()
 
+const { t } = useI18n()
 const app = useAppStore()
 const ui = useUiStore()
 const guards = useUnsavedGuardStore()
@@ -83,7 +86,7 @@ async function requestClose(): Promise<void> {
 /** Whether we are editing an existing project. */
 const isEdit = computed(() => Boolean(props.project))
 /** Title text for the modal. */
-const title = computed(() => (isEdit.value ? 'Edit project' : 'New project'))
+const title = computed(() => (isEdit.value ? t('projects.form.titleEdit') : t('projects.form.titleNew')))
 
 watch(
   () => [props.open, props.project?.id] as const,
@@ -110,15 +113,15 @@ watch(
 async function submit(): Promise<boolean> {
   if (saving.value) return false
   if (!form.name.trim()) {
-    ui.toast('Project name is required', 'error')
+    ui.toast(t('projects.form.nameRequired'), 'error')
     return false
   }
   if (!form.hostId) {
-    ui.toast('Choose a target host for the project', 'error')
+    ui.toast(t('projects.form.hostRequired'), 'error')
     return false
   }
   if (!form.composeYaml.trim()) {
-    ui.toast('Compose YAML is required', 'error')
+    ui.toast(t('projects.form.yamlRequired'), 'error')
     return false
   }
   saving.value = true
@@ -134,7 +137,7 @@ async function submit(): Promise<boolean> {
         composeYaml: form.composeYaml,
         selectedEnvIds: props.project.selectedEnvIds,
       })
-      ui.toast(`Project “${saved.name}” updated`, 'success')
+      ui.toast(t('projects.form.updatedToast', { name: saved.name }), 'success')
     } else {
       saved = await api.createProject({
         name: form.name.trim(),
@@ -144,7 +147,7 @@ async function submit(): Promise<boolean> {
         composeFilename: form.composeFilename.trim(),
         composeYaml: form.composeYaml,
       })
-      ui.toast(`Project “${saved.name}” created`, 'success')
+      ui.toast(t('projects.form.createdToast', { name: saved.name }), 'success')
     }
     emit('saved', saved)
     emit('close')
@@ -159,7 +162,7 @@ async function submit(): Promise<boolean> {
 
 /** Guard id used when closing this modal so only its draft is checked. */
 const guardId = useUnsavedGuard({
-  label: 'Project form',
+  label: t('projects.form.guardLabel'),
   isDirty: () => dirty.value,
   save: () => submit(),
 })
@@ -169,72 +172,72 @@ const guardId = useUnsavedGuard({
   <BaseModal
     :open="open"
     :title="title"
-    :subtitle="isEdit ? 'Update project metadata and target host' : 'A project bundles compose YAML, env files and deployment history'"
+    :subtitle="isEdit ? t('projects.form.subtitleEdit') : t('projects.form.subtitleNew')"
     :icon="mdiLayersOutline"
     width="max-w-3xl"
     :dismissible="!saving"
     @close="requestClose"
   >
     <div v-if="app.hosts.length === 0" class="rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
-      <p class="font-semibold">Add a Docker host first</p>
-      <p class="mt-1 text-xs opacity-80">Projects deploy to a host, so connect a local or SSH Docker engine before creating one.</p>
+      <p class="font-semibold">{{ t('projects.form.noHostTitle') }}</p>
+      <p class="mt-1 text-xs opacity-80">{{ t('projects.form.noHostBody') }}</p>
     </div>
 
     <div class="space-y-4">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label class="label">Project name</label>
-          <input v-model="form.name" class="input" placeholder="Storefront API" autofocus />
+          <label class="label">{{ t('projects.form.nameLabel') }}</label>
+          <input v-model="form.name" class="input" :placeholder="t('projects.form.namePlaceholder')" autofocus />
         </div>
         <div>
-          <label class="label">Target host</label>
+          <label class="label">{{ t('projects.form.hostLabel') }}</label>
           <select v-model="form.hostId" class="select">
-            <option v-if="app.hosts.length === 0" value="">No hosts available</option>
+            <option v-if="app.hosts.length === 0" value="">{{ t('projects.form.noHosts') }}</option>
             <option v-for="host in app.hosts" :key="host.id" :value="host.id">
-              {{ host.name }} · {{ host.kind === 'local' ? 'local' : 'SSH' }}
+              {{ host.name }} · {{ host.kind === 'local' ? t('projects.form.localHost') : 'SSH' }}
             </option>
           </select>
         </div>
       </div>
 
       <div>
-        <label class="label">Description <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-        <input v-model="form.description" class="input" placeholder="Public API and background worker" />
+        <label class="label">{{ t('projects.form.descriptionLabel') }} <span class="normal-case tracking-normal text-slate-500">{{ t('projects.form.optional') }}</span></label>
+        <input v-model="form.description" class="input" :placeholder="t('projects.form.descriptionPlaceholder')" />
       </div>
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label class="label">Working directory on host <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-          <input v-model="form.workDir" class="input mono" placeholder="~/deploydev/projects/<slug>" />
-          <p class="field-hint">Blank uses the base directory from Settings plus the project slug.</p>
+          <label class="label">{{ t('projects.form.workDirLabel') }} <span class="normal-case tracking-normal text-slate-500">{{ t('projects.form.optional') }}</span></label>
+          <input v-model="form.workDir" class="input mono" dir="ltr" placeholder="~/deploydev/projects/<slug>" />
+          <p class="field-hint">{{ t('projects.form.workDirHint') }}</p>
         </div>
         <div>
-          <label class="label">Compose file name</label>
-          <input v-model="form.composeFilename" class="input mono" placeholder="docker-compose.yml" />
+          <label class="label">{{ t('projects.form.composeFilenameLabel') }}</label>
+          <input v-model="form.composeFilename" class="input mono" dir="ltr" placeholder="docker-compose.yml" />
         </div>
       </div>
 
       <div>
         <div class="mb-1.5 flex items-center justify-between">
-          <label class="label mb-0">Compose YAML</label>
+          <label class="label mb-0">{{ t('projects.form.composeYamlLabel') }}</label>
           <span class="flex items-center gap-1.5 text-[11px] text-slate-500">
             <MdiIcon :path="mdiServerNetwork" :size="13" />
-            Validated as services: mapping
+            {{ t('projects.form.composeYamlHint') }}
           </span>
         </div>
-        <CodeEditor v-model="form.composeYaml" language="yaml" height="240px" />
+        <CodeEditor v-model="form.composeYaml" language="yaml" height="240px" dir="ltr" />
       </div>
     </div>
 
     <template #footer>
-      <button class="btn" type="button" :disabled="saving" @click="requestClose">Cancel</button>
+      <button class="btn" type="button" :disabled="saving" @click="requestClose">{{ t('common.actions.cancel') }}</button>
       <button
         class="btn btn-primary"
         type="button"
         :disabled="saving || app.hosts.length === 0"
         @click="submit"
       >
-        {{ saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create project' }}
+        {{ saving ? t('common.unsaved.saving') : isEdit ? t('projects.form.saveChanges') : t('projects.form.createProject') }}
       </button>
     </template>
   </BaseModal>

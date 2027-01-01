@@ -12,9 +12,10 @@
  * @module components/hosts/ImagesPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T00:47:25Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the image label before removing an image from a host
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added a Clone action and clone modal integration for copying images to another host
  *   - 2026-12-31T00:42:51Z | by Eng.Adel Agent | Added an In use label with container count on images that are referenced by containers
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Grouped images with all tags, added archive import/export actions and tag management modal integration
@@ -348,6 +349,7 @@ async function remove(img: DockerImage): Promise<void> {
         ? `All ${img.tags.length} tags for this image are removed and the image layers are deleted from this host. Containers created from it keep running until recreated.`
         : 'The image layers are deleted from this host. Containers created from it keep running until recreated.',
     confirmLabel: 'Remove image',
+    requireText: label,
   })
   if (!ok) return
   busyId.value = img.id
