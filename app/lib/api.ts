@@ -8,9 +8,10 @@
  * @module lib/api
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T13:55:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added inspect, connect and disconnect wrappers for Docker network membership
  *   - 2027-01-01T13:55:00Z | by AI Agent | Added project file manager wrappers for create, rename, move, delete, upload, download and drag-out staging
  *   - 2026-12-31T06:58:20Z | by AI Agent | Added listProjectFiles and readProjectFile wrappers for browsing the project working directory on a host
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
@@ -440,6 +441,58 @@ export function createNetwork(hostId: string, name: string, driver?: string): Pr
  */
 export function removeNetwork(hostId: string, networkId: string): Promise<string> {
   return invoke('remove_network', { hostId, networkId })
+}
+
+/**
+ * Fetches the full `docker network inspect` object for a network.
+ *
+ * @param {string} hostId - Host identifier.
+ * @param {string} networkId - Network id or name.
+ * @returns {Promise<Record<string, unknown>>} Inspect object including attached containers.
+ */
+export function inspectNetwork(hostId: string, networkId: string): Promise<Record<string, unknown>> {
+  return invoke('inspect_network', { hostId, networkId })
+}
+
+/**
+ * Connects a container to a Docker network.
+ *
+ * @param {string} hostId - Host identifier.
+ * @param {string} network - Network id or name.
+ * @param {string} containerId - Container id or name.
+ * @param {string[]} [aliases] - Optional DNS aliases on user-defined networks.
+ * @returns {Promise<string>} Docker CLI output.
+ */
+export function connectNetwork(
+  hostId: string,
+  network: string,
+  containerId: string,
+  aliases?: string[],
+): Promise<string> {
+  return invoke('connect_network', {
+    hostId,
+    network,
+    containerId,
+    aliases: aliases && aliases.length > 0 ? aliases : null,
+  })
+}
+
+/**
+ * Disconnects a container from a Docker network.
+ *
+ * @param {string} hostId - Host identifier.
+ * @param {string} network - Network id or name.
+ * @param {string} containerId - Container id or name.
+ * @param {boolean} [force=false] - Pass `--force` when Docker refuses a normal disconnect.
+ * @returns {Promise<string>} Docker CLI output.
+ */
+export function disconnectNetwork(
+  hostId: string,
+  network: string,
+  containerId: string,
+  force = false,
+): Promise<string> {
+  return invoke('disconnect_network', { hostId, network, containerId, force })
 }
 
 /**

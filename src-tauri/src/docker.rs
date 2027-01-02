@@ -7,9 +7,10 @@
 //! @module docker
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T02:00:47Z
+//! @lastModified 2027-01-02T11:50:00+03:00
 //!
 //! @changelog
+//!   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added inspect, connect and disconnect commands so containers can join or leave Docker networks on a host
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added clone_image command that copies an image between hosts via a temporary tar archive and skips when the image id or any tag already exists on the destination
 //!   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Added image archive import/export, tag add/retag/untag commands and full image ids for grouped tag display
@@ -45,6 +46,43 @@ fn args(items: &[&str]) -> Vec<String> {
 /// @returns {Option<string>} Trimmed non-empty value.
 fn clean(value: Option<String>) -> Option<String> {
     value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// Requires a non-empty Docker resource identifier that cannot be parsed as a flag.
+///
+/// @private
+/// @param {string} value - Raw network or container id or name.
+/// @param {string} label - Human readable field name used in the error.
+/// @returns {Result<string, AppError>} Trimmed identifier.
+fn require_id(value: &str, label: &str) -> Result<String, AppError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Message(format!("{label} is required")));
+    }
+    if trimmed.starts_with('-') {
+        return Err(AppError::Message(format!("{label} is invalid")));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Normalizes optional network aliases, dropping blanks and rejecting flag-like values.
+///
+/// @private
+/// @param {Option<string[]>} aliases - Raw alias list from the frontend.
+/// @returns {Result<string[], AppError>} Clean alias list.
+fn clean_aliases(aliases: Option<Vec<String>>) -> Result<Vec<String>, AppError> {
+    let mut out = Vec::new();
+    for alias in aliases.unwrap_or_default() {
+        let trimmed = alias.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with('-') {
+            return Err(AppError::Message("Network alias is invalid".into()));
+        }
+        out.push(trimmed.to_string());
+    }
+    Ok(out)
 }
 
 /// Builds a unique temporary tar path on a remote host for image archives.
@@ -1233,6 +1271,83 @@ pub async fn remove_network(
 ) -> Result<String, AppError> {
     let rt = runtime_for(&state, &host_id)?;
     transport::docker(&rt, &args(&["network", "rm", &network_id]), None).await
+}
+
+/// Returns the full `docker network inspect` object for a network.
+///
+/// @param {AppState} state - Shared application state.
+/// @param {string} host_id - Host identifier.
+/// @param {string} network_id - Network id or name.
+/// @returns {Promise<Value>} First inspect object, including attached containers.
+#[tauri::command]
+pub async fn inspect_network(
+    state: State<'_, AppState>,
+    host_id: String,
+    network_id: String,
+) -> Result<Value, AppError> {
+    let rt = runtime_for(&state, &host_id)?;
+    let network = require_id(&network_id, "Network")?;
+    let out = transport::docker(&rt, &args(&["network", "inspect", &network]), None).await?;
+    let value: Value = serde_json::from_str(&out)?;
+    Ok(value.as_array().and_then(|arr| arr.first()).cloned().unwrap_or(value))
+}
+
+/// Connects a container to a Docker network.
+///
+/// @param {AppState} state - Shared application state.
+/// @param {string} host_id - Host identifier.
+/// @param {string} network - Network id or name.
+/// @param {string} container_id - Container id or name.
+/// @param {Option<string[]>} aliases - Optional DNS aliases on user-defined networks.
+/// @returns {Promise<string>} Docker CLI output.
+#[tauri::command]
+pub async fn connect_network(
+    state: State<'_, AppState>,
+    host_id: String,
+    network: String,
+    container_id: String,
+    aliases: Option<Vec<String>>,
+) -> Result<String, AppError> {
+    let rt = runtime_for(&state, &host_id)?;
+    let network = require_id(&network, "Network")?;
+    let container = require_id(&container_id, "Container")?;
+    let aliases = clean_aliases(aliases)?;
+    let mut cli = args(&["network", "connect"]);
+    for alias in aliases {
+        cli.push("--alias".into());
+        cli.push(alias);
+    }
+    cli.push(network);
+    cli.push(container);
+    transport::docker(&rt, &cli, None).await
+}
+
+/// Disconnects a container from a Docker network.
+///
+/// @param {AppState} state - Shared application state.
+/// @param {string} host_id - Host identifier.
+/// @param {string} network - Network id or name.
+/// @param {string} container_id - Container id or name.
+/// @param {Option<bool>} force - When true, passes `--force` to Docker.
+/// @returns {Promise<string>} Docker CLI output.
+#[tauri::command]
+pub async fn disconnect_network(
+    state: State<'_, AppState>,
+    host_id: String,
+    network: String,
+    container_id: String,
+    force: Option<bool>,
+) -> Result<String, AppError> {
+    let rt = runtime_for(&state, &host_id)?;
+    let network = require_id(&network, "Network")?;
+    let container = require_id(&container_id, "Container")?;
+    let mut cli = args(&["network", "disconnect"]);
+    if force.unwrap_or(false) {
+        cli.push("--force".into());
+    }
+    cli.push(network);
+    cli.push(container);
+    transport::docker(&rt, &cli, None).await
 }
 
 /// Reads a text file from a host, used to import existing compose stacks.

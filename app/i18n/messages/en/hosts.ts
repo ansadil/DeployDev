@@ -7,9 +7,12 @@
  * @module i18n/messages/en/hosts
  * @author Eng.Adel
  * @since 2027-01-01
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added container and network membership strings for connect and disconnect management
+ *   - 2027-01-01T15:40:00Z | by AI Agent | Added image tag saving label used by the localized tags modal
+ *   - 2027-01-01T15:35:00Z | by AI Agent | Added same-state group status label for localized container stack summaries
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized hosts feature messages to Arabic and added RTL-safe layout classes
  *   - 2027-01-01T07:56:36Z | by AI Agent | Created hosts message catalog scaffold
  */
@@ -78,11 +81,11 @@ export default {
     quick: {
       title: 'Quick actions',
       containers: 'Containers',
-      containersHint: 'Run, inspect, logs',
+      containersHint: 'Run, inspect, logs, networks',
       images: 'Images',
       imagesHint: 'Pull, clone, import, export, tags',
       storage: 'Storage',
-      storageHint: 'Volumes and networks',
+      storageHint: 'Volumes, networks, connect containers',
       prune: 'Prune',
       pruneHint: 'Reclaim disk space',
     },
@@ -363,6 +366,7 @@ export default {
       removeConfirm: 'Remove network',
       removed: 'Network “{name}” removed',
       remove: 'Remove network',
+      manage: 'Connect or disconnect containers',
       loading: 'Loading networks…',
       empty: 'No networks found',
       internal: 'internal',
@@ -438,6 +442,7 @@ export default {
     countMany: '{count} tags',
     empty: 'This image has no tags. Add a tag below to reference it by name.',
     editTitle: 'Edit tag',
+    saving: 'Saving…',
     removeButtonTitle: 'Remove tag',
     addLabel: 'Add tag',
     adding: 'Adding…',
@@ -523,6 +528,7 @@ export default {
       runningUnhealthy: '{running}/{total} running · unhealthy',
       running: '{running}/{total} running',
       paused: '{paused}/{total} paused',
+      sameState: '{count} {state}',
       containers: '{count} containers',
     },
     buttons: {
@@ -547,6 +553,7 @@ export default {
       execDisabled: 'Exec terminal (container is not running)',
       logs: 'Follow logs',
       inspect: 'Inspect',
+      networks: 'Connect or disconnect networks',
       remove: 'Remove',
     },
     actions: {
@@ -588,5 +595,59 @@ export default {
       'This removes the saved stack definition from DeployDev. Running containers on the host are not stopped.',
     deleteStackConfirmLabel: 'Delete stack record',
     stackDeleted: 'Stack “{name}” deleted',
+  },
+  containerNetworks: {
+    title: 'Networks · {name}',
+    subtitle: 'Connect this container to host networks or disconnect it from them',
+    mode: 'Network mode: {mode}',
+    attachedOne: '{count} network attached',
+    attachedMany: '{count} networks attached',
+    loading: 'Loading container networks…',
+    attachedTitle: 'Connected networks',
+    attachedEmpty: 'This container is not attached to any network',
+    gateway: 'gw {gateway}',
+    force: 'Force disconnect',
+    disconnect: 'Disconnect',
+    disconnecting: 'Disconnecting…',
+    disconnectTitle: 'Disconnect from “{network}”?',
+    disconnectMessage: 'Container “{name}” is detached from network “{network}”. Other network attachments stay in place.',
+    disconnectConfirm: 'Disconnect',
+    disconnected: 'Disconnected {name} from {network}',
+    connectLabel: 'Connect to a network',
+    pickNetwork: 'Select a network',
+    aliasPlaceholder: 'Optional aliases, e.g. api db',
+    connectHint: 'Aliases are DNS names on user-defined networks. Predefined host and none modes cannot be joined this way.',
+    connect: 'Connect',
+    connecting: 'Connecting…',
+    connected: 'Connected {name} to {network}',
+    networkRequired: 'Select a network to connect',
+    noAvailable: 'This container is already attached to every network on the host.',
+    modeBlocked: 'Docker cannot attach a container to the {name} network with network connect. Recreate the container to use that mode.',
+  },
+  networkMembers: {
+    title: 'Network · {name}',
+    subtitle: 'Connect containers on this host to the network or disconnect them',
+    memberOne: '{count} container connected',
+    memberMany: '{count} containers connected',
+    loading: 'Loading network members…',
+    membersTitle: 'Connected containers',
+    membersEmpty: 'No containers are connected to this network',
+    force: 'Force disconnect',
+    disconnect: 'Disconnect',
+    disconnecting: 'Disconnecting…',
+    disconnectTitle: 'Disconnect “{name}”?',
+    disconnectMessage: 'Container “{name}” is detached from network “{network}”. The container keeps running on its remaining networks.',
+    disconnectConfirm: 'Disconnect',
+    disconnected: 'Disconnected {name} from {network}',
+    connectLabel: 'Connect a container',
+    pickContainer: 'Select a container',
+    aliasPlaceholder: 'Optional aliases, e.g. api db',
+    connectHint: 'Aliases are DNS names on user-defined networks.',
+    connect: 'Connect',
+    connecting: 'Connecting…',
+    connected: 'Connected {name} to {network}',
+    containerRequired: 'Select a container to connect',
+    noAvailable: 'Every container on this host is already connected to this network.',
+    modeHint: 'The {name} network is a Docker mode network. Connect and disconnect may be rejected by the daemon.',
   },
 }

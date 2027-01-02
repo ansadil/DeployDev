@@ -3,22 +3,25 @@
  * @file Host storage panel for Docker volumes and networks.
  *
  * Shows volumes and networks side by side, supports creating named volumes and
- * custom networks, and removing them after confirmation. Each action refreshes
- * the affected list only.
+ * custom networks, and removing them after confirmation. Each network also
+ * opens a membership modal to connect or disconnect containers. Each action
+ * refreshes the affected list only.
  *
  * @module components/hosts/StoragePanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added a manage action so each network can connect or disconnect containers
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized volumes and networks storage panel strings to Arabic and added RTL-safe layout classes
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the volume name before permanently removing a volume
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created volumes and networks storage panel with create and remove actions
  */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { mdiEarth, mdiFolderOutline, mdiHarddisk, mdiPlus, mdiRefresh, mdiTrashCanOutline } from '@mdi/js'
+import { mdiEarth, mdiFolderOutline, mdiHarddisk, mdiLanConnect, mdiPlus, mdiRefresh, mdiTrashCanOutline } from '@mdi/js'
+import NetworkMembersModal from '@/components/hosts/NetworkMembersModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import * as api from '@/lib/api'
 import { shortId } from '@/lib/format'
@@ -53,6 +56,10 @@ const creatingNetwork = ref(false)
 const busyVolume = ref('')
 /** Network id currently being removed. */
 const busyNetwork = ref('')
+/** Whether the network membership modal is open. */
+const membersOpen = ref(false)
+/** Network currently managed in the membership modal. */
+const membersTarget = ref<{ id: string; name: string } | null>(null)
 
 /** Supported network drivers. */
 const drivers = ['bridge', 'overlay', 'macvlan', 'ipvlan', 'host', 'none']
@@ -230,6 +237,18 @@ async function removeNetwork(id: string, name: string): Promise<void> {
   }
 }
 
+/**
+ * Opens the membership modal for one Docker network.
+ *
+ * @param {string} id - Network id.
+ * @param {string} name - Network display name.
+ * @returns {void}
+ */
+function openMembers(id: string, name: string): void {
+  membersTarget.value = { id, name }
+  membersOpen.value = true
+}
+
 onMounted(() => {
   void loadVolumes()
   void loadNetworks()
@@ -376,6 +395,14 @@ onMounted(() => {
             </p>
           </div>
           <button
+            class="btn btn-ghost btn-icon btn-sm"
+            type="button"
+            :title="t('hosts.storage.networks.manage')"
+            @click="openMembers(net.id, net.name)"
+          >
+            <MdiIcon :path="mdiLanConnect" :size="15" class="text-violet-300" />
+          </button>
+          <button
             class="btn btn-ghost btn-danger-ghost btn-icon btn-sm"
             type="button"
             :title="t('hosts.storage.networks.remove')"
@@ -387,5 +414,14 @@ onMounted(() => {
         </article>
       </div>
     </section>
+
+    <NetworkMembersModal
+      :open="membersOpen"
+      :host-id="hostId"
+      :network-id="membersTarget?.id ?? ''"
+      :network-name="membersTarget?.name ?? ''"
+      @close="membersOpen = false"
+      @changed="loadNetworks"
+    />
   </div>
 </template>

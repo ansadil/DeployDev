@@ -4,20 +4,24 @@
  *
  * Teleports a centered frosted dialog to the body, supports optional icon and
  * subtitle, header/footer slots, escape-to-close and backdrop dismissal.
+ * Open dialogs are tracked on a stack so a confirmation overlay stays above
+ * its parent modal and closing the confirmation returns to that parent.
  *
  * @module components/ui/BaseModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T11:15:00Z
+ * @lastModified 2027-01-02T12:05:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T12:05:00+03:00 | by AI Agent | Stacked nested dialogs, raised each new overlay, and closed only the topmost modal so disconnect confirm returns to the networks dialog
  *   - 2027-01-01T11:15:00Z | by AI Agent | Localized the close button label through the i18n catalog
  *   - 2027-01-01T10:21:19Z | by AI Agent | Used the theme-aware modal backdrop variable so light mode dims softly
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Created reusable glass modal dialog component
  */
-import { onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mdiClose } from '@mdi/js'
+import { isTopModal, modalIndex, popModal, pushModal } from '@/lib/modalStack'
 import MdiIcon from './MdiIcon.vue'
 
 const { t } = useI18n()
@@ -30,10 +34,50 @@ const props = withDefaults(
     icon?: string
     width?: string
     dismissible?: boolean
+    layer?: number
   }>(),
-  { subtitle: '', icon: '', width: 'max-w-lg', dismissible: true },
+  { subtitle: '', icon: '', width: 'max-w-lg', dismissible: true, layer: 0 },
 )
 const emit = defineEmits<{ (e: 'close'): void }>()
+
+/** Stack token assigned while this dialog is open. */
+const stackId = ref(0)
+
+/** Overlay z-index: explicit layer, otherwise stacked above earlier dialogs. */
+const overlayStyle = computed(() => {
+  const stacked = stackId.value ? 50 + Math.max(0, modalIndex(stackId.value)) * 20 : 50
+  return {
+    background: 'var(--modal-backdrop)',
+    backdropFilter: 'blur(8px)',
+    zIndex: props.layer > 0 ? props.layer : stacked,
+  }
+})
+
+/**
+ * Registers or unregisters this dialog on the open-modal stack.
+ *
+ * @param {boolean} open - Whether the dialog is visible.
+ * @returns {void}
+ */
+function syncStack(open: boolean): void {
+  if (open && !stackId.value) {
+    stackId.value = pushModal()
+    return
+  }
+  if (!open && stackId.value) {
+    popModal(stackId.value)
+    stackId.value = 0
+  }
+}
+
+/**
+ * Returns whether this dialog is the topmost open modal.
+ *
+ * @returns {boolean} True when dismiss gestures should apply to this dialog.
+ */
+function isActiveLayer(): boolean {
+  return Boolean(stackId.value) && isTopModal(stackId.value)
+}
 
 /**
  * Closes the dialog from the backdrop or close button.
@@ -41,21 +85,36 @@ const emit = defineEmits<{ (e: 'close'): void }>()
  * @returns {void}
  */
 function requestClose(): void {
-  if (props.dismissible) emit('close')
+  if (props.dismissible && isActiveLayer()) emit('close')
 }
 
 /**
- * Handles the global Escape key while the dialog is open.
+ * Handles the global Escape key while this dialog is the topmost modal.
  *
  * @param {KeyboardEvent} event - Keyboard event.
  * @returns {void}
  */
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && props.open) requestClose()
+  if (event.key === 'Escape' && props.open && isActiveLayer()) {
+    event.stopPropagation()
+    requestClose()
+  }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+watch(
+  () => props.open,
+  (open) => {
+    syncStack(open)
+    if (open) window.addEventListener('keydown', onKeydown)
+    else window.removeEventListener('keydown', onKeydown)
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  if (stackId.value) popModal(stackId.value)
+})
 </script>
 
 <template>
@@ -63,9 +122,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <Transition name="view">
       <div
         v-if="open"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        style="background: var(--modal-backdrop); backdrop-filter: blur(8px)"
-        @mousedown.self="requestClose"
+        class="fixed inset-0 flex items-center justify-center p-4"
+        :style="overlayStyle"
+        @click.self="requestClose"
       >
         <div class="glass fade-up flex max-h-[90vh] w-full flex-col" :class="width">
           <header class="flex items-start gap-3 border-b border-white/[0.07] px-5 py-4">

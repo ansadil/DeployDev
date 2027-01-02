@@ -7,9 +7,10 @@
  * @module lib/types
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T15:05:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added container network attachment and network member types for connect/disconnect management
  *   - 2027-01-01T15:05:00Z | by AI Agent | Merged file-manager drag-out types with language settings types after combining the two local copies
  *   - 2027-01-01T13:58:00Z | by AI Agent | Added drag-out preview icon path to the project file drag-out payload
  *   - 2027-01-01T13:55:00Z | by AI Agent | Added project file manager mutation and drag-out interfaces
@@ -520,6 +521,38 @@ export interface CloneImageResult {
   imageId: string
   /** Tag references associated with the source image. */
   tags: string[]
+}
+
+/** One Docker network currently attached to a container. */
+export interface ContainerNetworkAttachment {
+  /** Network name used by Docker CLI. */
+  name: string
+  /** Network id reported by inspect. */
+  networkId: string
+  /** IPv4 address on this network, without prefix length. */
+  ipAddress: string
+  /** IPv4 prefix length when reported. */
+  ipPrefixLen: string
+  /** Gateway address on this network. */
+  gateway: string
+  /** DNS aliases assigned on this network. */
+  aliases: string[]
+  /** MAC address of the endpoint. */
+  macAddress: string
+}
+
+/** One container currently attached to a Docker network. */
+export interface NetworkMember {
+  /** Full container id used as the inspect map key. */
+  id: string
+  /** Container name without a leading slash. */
+  name: string
+  /** IPv4 address with optional CIDR suffix. */
+  ipv4: string
+  /** IPv6 address with optional CIDR suffix. */
+  ipv6: string
+  /** Endpoint MAC address. */
+  macAddress: string
 }
 
 /** Normalized live service row derived from compose ps output. */

@@ -7,9 +7,12 @@
  * @module i18n/messages/ar/hosts
  * @author Eng.Adel
  * @since 2027-01-01
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added container and network membership strings for connect and disconnect management
+ *   - 2027-01-01T15:40:00Z | by AI Agent | Added image tag saving label used by the localized tags modal
+ *   - 2027-01-01T15:35:00Z | by AI Agent | Added same-state group status label for localized container stack summaries
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized hosts feature messages to Arabic and added RTL-safe layout classes
  *   - 2027-01-01T07:56:36Z | by AI Agent | Created hosts message catalog scaffold
  */
@@ -78,11 +81,11 @@ export default {
     quick: {
       title: 'إجراءات سريعة',
       containers: 'الحاويات',
-      containersHint: 'تشغيل، فحص، سجلات',
+      containersHint: 'تشغيل، فحص، سجلات، شبكات',
       images: 'الصور',
       imagesHint: 'سحب، استنساخ، استيراد، تصدير، وسوم',
       storage: 'التخزين',
-      storageHint: 'وحدات التخزين والشبكات',
+      storageHint: 'وحدات التخزين والشبكات وربط الحاويات',
       prune: 'تنظيف',
       pruneHint: 'استعادة مساحة القرص',
     },
@@ -363,6 +366,7 @@ export default {
       removeConfirm: 'إزالة الشبكة',
       removed: 'تمت إزالة الشبكة «{name}»',
       remove: 'إزالة الشبكة',
+      manage: 'ربط الحاويات أو فصلها',
       loading: 'جارٍ تحميل الشبكات…',
       empty: 'لم تُعثر على شبكات',
       internal: 'داخلي',
@@ -438,6 +442,7 @@ export default {
     countMany: '{count} وسوم',
     empty: 'لا توجد وسوم لهذه الصورة. أضف وسمًا أدناه للإشارة إليها بالاسم.',
     editTitle: 'تعديل الوسم',
+    saving: 'جارٍ الحفظ…',
     removeButtonTitle: 'إزالة الوسم',
     addLabel: 'إضافة وسم',
     adding: 'جارٍ الإضافة…',
@@ -523,6 +528,7 @@ export default {
       runningUnhealthy: '{running}/{total} قيد التشغيل · غير سليمة',
       running: '{running}/{total} قيد التشغيل',
       paused: '{paused}/{total} متوقفة مؤقتاً',
+      sameState: '{count} {state}',
       containers: '{count} حاويات',
     },
     buttons: {
@@ -547,6 +553,7 @@ export default {
       execDisabled: 'طرفية تنفيذ (الحاوية لا تعمل)',
       logs: 'متابعة السجلات',
       inspect: 'فحص',
+      networks: 'ربط الشبكات أو فصلها',
       remove: 'إزالة',
     },
     actions: {
@@ -588,5 +595,59 @@ export default {
       'يزيل هذا تعريف المكدس المحفوظ من DeployDev. لا تُوقف الحاويات العاملة على المضيف.',
     deleteStackConfirmLabel: 'حذف سجل المكدس',
     stackDeleted: 'تم حذف المكدس «{name}»',
+  },
+  containerNetworks: {
+    title: 'الشبكات · {name}',
+    subtitle: 'اربط هذه الحاوية بشبكات المضيف أو افصلها عنها',
+    mode: 'نمط الشبكة: {mode}',
+    attachedOne: 'شبكة واحدة متصلة',
+    attachedMany: '{count} شبكات متصلة',
+    loading: 'جارٍ تحميل شبكات الحاوية…',
+    attachedTitle: 'الشبكات المتصلة',
+    attachedEmpty: 'هذه الحاوية غير متصلة بأي شبكة',
+    gateway: 'البوابة {gateway}',
+    force: 'فصل قسري',
+    disconnect: 'فصل',
+    disconnecting: 'جارٍ الفصل…',
+    disconnectTitle: 'الفصل من «{network}»؟',
+    disconnectMessage: 'تُفصل الحاوية «{name}» عن الشبكة «{network}». تبقى اتصالات الشبكات الأخرى كما هي.',
+    disconnectConfirm: 'فصل',
+    disconnected: 'تم فصل {name} عن {network}',
+    connectLabel: 'الربط بشبكة',
+    pickNetwork: 'اختر شبكة',
+    aliasPlaceholder: 'أسماء مستعارة اختيارية، مثل api db',
+    connectHint: 'الأسماء المستعارة هي أسماء DNS على الشبكات المعرّفة من المستخدم. لا يمكن الانضمام إلى نمطي host وnone بهذه الطريقة.',
+    connect: 'ربط',
+    connecting: 'جارٍ الربط…',
+    connected: 'تم ربط {name} بالشبكة {network}',
+    networkRequired: 'اختر شبكة للربط',
+    noAvailable: 'هذه الحاوية متصلة بالفعل بكل شبكات المضيف.',
+    modeBlocked: 'لا يستطيع Docker ربط حاوية بالشبكة {name} عبر network connect. أعد إنشاء الحاوية لاستخدام ذلك النمط.',
+  },
+  networkMembers: {
+    title: 'الشبكة · {name}',
+    subtitle: 'اربط حاويات هذا المضيف بالشبكة أو افصلها عنها',
+    memberOne: 'حاوية واحدة متصلة',
+    memberMany: '{count} حاويات متصلة',
+    loading: 'جارٍ تحميل أعضاء الشبكة…',
+    membersTitle: 'الحاويات المتصلة',
+    membersEmpty: 'لا توجد حاويات متصلة بهذه الشبكة',
+    force: 'فصل قسري',
+    disconnect: 'فصل',
+    disconnecting: 'جارٍ الفصل…',
+    disconnectTitle: 'فصل «{name}»؟',
+    disconnectMessage: 'تُفصل الحاوية «{name}» عن الشبكة «{network}». تبقى الحاوية تعمل على شبكاتها المتبقية.',
+    disconnectConfirm: 'فصل',
+    disconnected: 'تم فصل {name} عن {network}',
+    connectLabel: 'ربط حاوية',
+    pickContainer: 'اختر حاوية',
+    aliasPlaceholder: 'أسماء مستعارة اختيارية، مثل api db',
+    connectHint: 'الأسماء المستعارة هي أسماء DNS على الشبكات المعرّفة من المستخدم.',
+    connect: 'ربط',
+    connecting: 'جارٍ الربط…',
+    connected: 'تم ربط {name} بالشبكة {network}',
+    containerRequired: 'اختر حاوية للربط',
+    noAvailable: 'كل حاويات هذا المضيف متصلة بالفعل بهذه الشبكة.',
+    modeHint: 'الشبكة {name} شبكة نمط في Docker. قد يرفض الخادم أوامر الربط والفصل.',
   },
 }

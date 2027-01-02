@@ -7,9 +7,10 @@
 //! @module lib
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2027-01-01T14:39:28Z
+//! @lastModified 2027-01-02T11:50:00+03:00
 //!
 //! @changelog
+//!   - 2027-01-02T11:50:00+03:00 | by AI Agent | Registered inspect, connect and disconnect Docker network commands for container membership management
 //!   - 2027-01-01T14:39:28Z | by AI Agent | Disabled the native WebView2 context menu and DevTools inspector on Windows
 //!   - 2027-01-01T13:58:00Z | by AI Agent | Registered the native drag-out plugin used to drop working directory files onto this PC
 //!   - 2027-01-01T13:50:00Z | by AI Agent | Registered project file manager mutation commands and enabled the application data directory for drag-out staging
@@ -169,6 +170,9 @@ pub fn run() {
             docker::list_networks,
             docker::create_network,
             docker::remove_network,
+            docker::inspect_network,
+            docker::connect_network,
+            docker::disconnect_network,
             docker::read_host_file,
             deploy::list_projects,
             deploy::get_project,

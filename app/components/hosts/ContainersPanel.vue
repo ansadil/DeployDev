@@ -13,9 +13,11 @@
  * @module components/hosts/ContainersPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T11:25:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Added a per-container networks action that opens connect and disconnect management
+ *   - 2027-01-01T15:35:00Z | by AI Agent | Wired vue-i18n into the containers panel so labels, confirmations and toasts use hosts.containers catalog keys
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the stack name before deleting a managed stack record
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded container stats polling against overlap and skipped it while the host summary is offline
@@ -24,6 +26,7 @@
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created containers panel with stats, filters, lifecycle actions, follow logs and inspect modal
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiChevronDown,
   mdiChevronRight,
@@ -34,6 +37,7 @@ import {
   mdiDeleteOutline,
   mdiDownload,
   mdiInformation,
+  mdiLanConnect,
   mdiLayersOutline,
   mdiMagnify,
   mdiPause,
@@ -50,6 +54,7 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import LogModal from '@/components/ui/LogModal.vue'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import ContainerExecModal from '@/components/ContainerExecModal.vue'
+import ContainerNetworksModal from '@/components/hosts/ContainerNetworksModal.vue'
 import RunContainerModal from '@/components/RunContainerModal.vue'
 import StackFormModal from '@/components/StackFormModal.vue'
 import StatusPill from '@/components/ui/StatusPill.vue'
@@ -64,6 +69,7 @@ const props = defineProps<{ hostId: string }>()
 
 const app = useAppStore()
 const ui = useUiStore()
+const { t } = useI18n()
 const logsOp = useOperation()
 const stackOp = useOperation()
 
@@ -168,6 +174,10 @@ const inspectTitle = ref('')
 const execOpen = ref(false)
 /** Container id targeted by the exec console. */
 const execContainerId = ref('')
+/** Whether the container networks modal is open. */
+const networksOpen = ref(false)
+/** Container targeted by the networks modal. */
+const networksTarget = ref<ContainerRow | null>(null)
 
 let statsTimer: number | undefined
 /** True while a container stats request is still in flight. */
@@ -249,25 +259,48 @@ function groupStatus(
   if (list.length === 0) {
     const status = stack?.status || 'not deployed'
     const tone: PillTone = /running/i.test(status) ? 'success' : /exit|fail/i.test(status) ? 'danger' : 'muted'
-    return { state: status, label: status, tone }
+    const label = stack?.status || t('hosts.containers.notDeployed')
+    return { state: status, label, tone }
   }
   const running = list.filter((c) => c.state === 'running').length
   const paused = list.filter((c) => c.state === 'paused').length
   const unhealthy = list.some((c) => c.health === 'unhealthy' || c.state === 'unhealthy')
   if (running === list.length) {
     return unhealthy
-      ? { state: 'unhealthy', label: `${running}/${list.length} running · unhealthy`, tone: 'warn' }
-      : { state: 'running', label: `${running}/${list.length} running`, tone: 'success' }
+      ? {
+          state: 'unhealthy',
+          label: t('hosts.containers.groupStatus.runningUnhealthy', { running, total: list.length }),
+          tone: 'warn',
+        }
+      : {
+          state: 'running',
+          label: t('hosts.containers.groupStatus.running', { running, total: list.length }),
+          tone: 'success',
+        }
   }
   if (running > 0) {
-    return { state: 'degraded', label: `${running}/${list.length} running`, tone: 'warn' }
+    return {
+      state: 'degraded',
+      label: t('hosts.containers.groupStatus.running', { running, total: list.length }),
+      tone: 'warn',
+    }
   }
   if (paused > 0) {
-    return { state: 'paused', label: `${paused}/${list.length} paused`, tone: 'warn' }
+    return {
+      state: 'paused',
+      label: t('hosts.containers.groupStatus.paused', { paused, total: list.length }),
+      tone: 'warn',
+    }
   }
   const first = list[0]?.state || 'stopped'
   const same = list.every((c) => c.state === first)
-  return { state: first, label: same ? `${list.length} ${first}` : `${list.length} containers`, tone: 'danger' }
+  return {
+    state: first,
+    label: same
+      ? t('hosts.containers.groupStatus.sameState', { count: list.length, state: first })
+      : t('hosts.containers.groupStatus.containers', { count: list.length }),
+    tone: 'danger',
+  }
 }
 
 /** Distinct container states for the filter chips. */
@@ -338,8 +371,11 @@ const groups = computed<ContainerGroup[]>(() => {
       project,
       title: managed ? stack.name : stack.projectName,
       subtitle: managed
-        ? `${stack.projectName} · ${stack.workDir || 'default directory'}`
-        : stack.configFiles || 'compose file unknown',
+        ? t('hosts.containers.stackSubtitle', {
+            project: stack.projectName,
+            dir: stack.workDir || t('hosts.containers.defaultDirectory'),
+          })
+        : stack.configFiles || t('hosts.containers.composeFileUnknown'),
       managed,
       stack,
       configFile: splitConfigFiles(stack.configFiles)[0] ?? '',
@@ -362,7 +398,7 @@ const groups = computed<ContainerGroup[]>(() => {
       key: `compose:${project}`,
       project,
       title: project,
-      subtitle: configFiles || workDir || 'Compose project detected from container labels',
+      subtitle: configFiles || workDir || t('hosts.containers.discoveredSubtitle'),
       managed: false,
       stack: null,
       configFile: splitConfigFiles(configFiles)[0] ?? '',
@@ -380,8 +416,11 @@ const groups = computed<ContainerGroup[]>(() => {
     push({
       key: 'standalone',
       project: '',
-      title: 'Standalone containers',
-      subtitle: `${standalone.length} container${standalone.length === 1 ? '' : 's'} not managed by Docker Compose`,
+      title: t('hosts.containers.standaloneTitle'),
+      subtitle:
+        standalone.length === 1
+          ? t('hosts.containers.standaloneSubtitleOne', { count: standalone.length })
+          : t('hosts.containers.standaloneSubtitleMany', { count: standalone.length }),
       managed: false,
       stack: null,
       configFile: '',
@@ -508,6 +547,56 @@ function isCollapsed(key: string): boolean {
 }
 
 /**
+ * Returns the localized toast label for a container lifecycle action.
+ *
+ * @private
+ * @param {string} action - Backend action key such as `start` or `remove`.
+ * @returns {string} Translated action label, or the raw key when unknown.
+ */
+function containerActionLabel(action: string): string {
+  switch (action) {
+    case 'start':
+      return t('hosts.containers.actions.start')
+    case 'stop':
+      return t('hosts.containers.actions.stop')
+    case 'restart':
+      return t('hosts.containers.actions.restart')
+    case 'pause':
+      return t('hosts.containers.actions.pause')
+    case 'unpause':
+      return t('hosts.containers.actions.unpause')
+    case 'remove':
+      return t('hosts.containers.actions.remove')
+    default:
+      return action
+  }
+}
+
+/**
+ * Returns the localized progress label for a managed stack compose action.
+ *
+ * @private
+ * @param {string} action - Backend action key such as `up` or `pull`.
+ * @returns {string} Translated stack action label.
+ */
+function stackActionLabel(action: string): string {
+  switch (action) {
+    case 'up':
+      return t('hosts.containers.stackActions.up')
+    case 'down':
+      return t('hosts.containers.stackActions.down')
+    case 'restart':
+      return t('hosts.containers.stackActions.restart')
+    case 'stop':
+      return t('hosts.containers.stackActions.stop')
+    case 'pull':
+      return t('hosts.containers.stackActions.pull')
+    default:
+      return t('hosts.containers.stackActions.fallback')
+  }
+}
+
+/**
  * Runs a lifecycle action against a container and refreshes the list.
  *
  * @param {string} id - Container id.
@@ -518,16 +607,16 @@ function isCollapsed(key: string): boolean {
 async function act(id: string, name: string, action: string): Promise<void> {
   if (action === 'remove') {
     const ok = await ui.confirm({
-      title: `Remove container “${name}”?`,
-      message: 'The container is force-removed. Its image and named volumes remain on the host.',
-      confirmLabel: 'Remove container',
+      title: t('hosts.containers.removeConfirmTitle', { name }),
+      message: t('hosts.containers.removeConfirmMessage'),
+      confirmLabel: t('hosts.containers.removeConfirmLabel'),
     })
     if (!ok) return
   }
   busyId.value = id
   try {
     await api.containerAction(props.hostId, id, action)
-    ui.toast(`${name}: ${action} succeeded`, 'success')
+    ui.toast(t('hosts.containers.actionSucceeded', { name, action: containerActionLabel(action) }), 'success')
     await load(true)
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
@@ -544,8 +633,11 @@ async function act(id: string, name: string, action: string): Promise<void> {
  * @returns {Promise<void>} Resolves when the stream ends or is cancelled.
  */
 async function followLogs(id: string, name: string): Promise<void> {
-  await logsOp.run(`Logs · ${name}`, 'docker logs --follow --timestamps', (opId, onChunk: (chunk: LogChunk) => void) =>
-    api.streamContainerLogs(props.hostId, id, app.settings.logLines, opId, onChunk),
+  await logsOp.run(
+    t('hosts.containers.logsTitle', { name }),
+    'docker logs --follow --timestamps',
+    (opId, onChunk: (chunk: LogChunk) => void) =>
+      api.streamContainerLogs(props.hostId, id, app.settings.logLines, opId, onChunk),
   )
 }
 
@@ -559,7 +651,7 @@ async function followLogs(id: string, name: string): Promise<void> {
 async function inspect(id: string, name: string): Promise<void> {
   try {
     const data = await api.inspectContainer(props.hostId, id)
-    inspectTitle.value = `Inspect · ${name}`
+    inspectTitle.value = t('hosts.containers.inspectTitle', { name })
     inspectText.value = JSON.stringify(data, null, 2)
     inspectOpen.value = true
   } catch (e: unknown) {
@@ -576,6 +668,17 @@ async function inspect(id: string, name: string): Promise<void> {
 function openExec(container: ContainerRow): void {
   execContainerId.value = container.id
   execOpen.value = true
+}
+
+/**
+ * Opens the Docker network membership modal for a container.
+ *
+ * @param {ContainerRow} container - Target container row.
+ * @returns {void}
+ */
+function openNetworks(container: ContainerRow): void {
+  networksTarget.value = container
+  networksOpen.value = true
 }
 
 /**
@@ -625,27 +728,21 @@ async function runStackAction(stack: StackInfo, action: string): Promise<void> {
   if (!stack.id || stackOp.running.value) return
   if (action === 'down') {
     const ok = await ui.confirm({
-      title: `Bring down “${stack.name}”?`,
-      message: 'Containers and the default network of this compose stack are stopped and removed. Named volumes are kept.',
-      confirmLabel: 'Compose down',
+      title: t('hosts.containers.downConfirmTitle', { name: stack.name }),
+      message: t('hosts.containers.downConfirmMessage'),
+      confirmLabel: t('hosts.containers.composeDown'),
     })
     if (!ok) return
   }
-  const labels: Record<string, string> = {
-    up: 'Deploying stack',
-    down: 'Taking stack down',
-    restart: 'Restarting stack',
-    stop: 'Stopping stack',
-    pull: 'Pulling stack images',
-  }
+  const actionLabel = stackActionLabel(action)
   busyStack.value = stack.id
   await stackOp.run(
-    `${labels[action] ?? 'Stack action'} · ${stack.name}`,
+    t('hosts.containers.stackActionTitle', { action: actionLabel, stack: stack.name }),
     `docker compose -p ${stack.projectName} ${action}`,
     (opId, onChunk) => api.stackAction(stack.id as string, action, opId, onChunk),
     async (result) => {
-      if (result.ok) ui.toast(`${stack.name}: ${labels[action] ?? action} succeeded`, 'success')
-      else ui.toast(`${stack.name}: ${action} failed — check the log`, 'error')
+      if (result.ok) ui.toast(t('hosts.containers.stackActionSucceeded', { name: stack.name, action: actionLabel }), 'success')
+      else ui.toast(t('hosts.containers.stackActionFailed', { name: stack.name, action: actionLabel }), 'error')
       await load(true)
     },
   )
@@ -662,20 +759,20 @@ async function runStackAction(stack: StackInfo, action: string): Promise<void> {
 async function stopComposeGroup(group: ContainerGroup): Promise<void> {
   if (!group.project || stackOp.running.value) return
   const ok = await ui.confirm({
-    title: `Take down compose stack “${group.title}”?`,
-    message: 'DeployDev runs docker compose down --remove-orphans for this stack using its reported config file. Named volumes are kept.',
-    confirmLabel: 'Compose down',
+    title: t('hosts.containers.composeDownConfirmTitle', { title: group.title }),
+    message: t('hosts.containers.composeDownConfirmMessage'),
+    confirmLabel: t('hosts.containers.composeDown'),
   })
   if (!ok) return
   const configFile = group.configFile || undefined
   busyStack.value = group.project
   await stackOp.run(
-    `Compose down · ${group.title}`,
+    t('hosts.containers.composeDownTitle', { title: group.title }),
     `docker compose -p ${group.project} down --remove-orphans`,
     (opId, onChunk) => api.stopDiscoveredStack(props.hostId, group.project, configFile, opId, onChunk),
     async (result) => {
-      if (result.ok) ui.toast(`${group.title} stopped`, 'success')
-      else ui.toast(`${group.title}: compose down failed — check the log`, 'error')
+      if (result.ok) ui.toast(t('hosts.containers.stopped', { title: group.title }), 'success')
+      else ui.toast(t('hosts.containers.composeDownFailed', { title: group.title }), 'error')
       await load(true)
     },
   )
@@ -691,15 +788,15 @@ async function stopComposeGroup(group: ContainerGroup): Promise<void> {
 async function removeStack(stack: StackInfo): Promise<void> {
   if (!stack.id) return
   const ok = await ui.confirm({
-    title: `Delete managed stack “${stack.name}”?`,
-    message: 'This removes the saved stack definition from DeployDev. Running containers on the host are not stopped.',
-    confirmLabel: 'Delete stack record',
+    title: t('hosts.containers.deleteStackConfirmTitle', { name: stack.name }),
+    message: t('hosts.containers.deleteStackConfirmMessage'),
+    confirmLabel: t('hosts.containers.deleteStackConfirmLabel'),
     requireText: stack.name,
   })
   if (!ok) return
   try {
     await api.deleteStack(stack.id)
-    ui.toast(`Stack “${stack.name}” deleted`, 'success')
+    ui.toast(t('hosts.containers.stackDeleted', { name: stack.name }), 'success')
     await load(true)
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
@@ -727,7 +824,7 @@ onBeforeUnmount(() => {
     <div class="glass-soft flex flex-wrap items-center gap-2 p-3">
       <div class="relative min-w-[200px] flex-1">
         <MdiIcon :path="mdiMagnify" :size="17" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-        <input v-model="query" class="input pl-9" placeholder="Filter by container, stack, image, id or status…" />
+        <input v-model="query" class="input pl-9" :placeholder="t('hosts.containers.filterPlaceholder')" />
       </div>
       <div class="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
         <button
@@ -738,23 +835,29 @@ onBeforeUnmount(() => {
           type="button"
           @click="stateFilter = state"
         >
-          {{ state }}
+          {{ state === 'all' ? t('hosts.containers.allStates') : state }}
         </button>
       </div>
       <span class="px-1 text-xs font-semibold text-slate-400">
-        {{ counts.running }} running · {{ counts.total }} total · {{ stackCount }} stack{{ stackCount === 1 ? '' : 's' }}
+        {{ t('hosts.containers.counts.running', { count: counts.running }) }} ·
+        {{ t('hosts.containers.counts.total', { count: counts.total }) }} ·
+        {{
+          stackCount === 1
+            ? t('hosts.containers.counts.stackOne', { count: stackCount })
+            : t('hosts.containers.counts.stackMany', { count: stackCount })
+        }}
       </span>
       <button class="btn btn-sm" type="button" @click="load(true)">
         <MdiIcon :path="mdiRefresh" :size="15" />
-        Refresh
+        {{ t('common.actions.refresh') }}
       </button>
       <button class="btn btn-sm" type="button" @click="createStack">
         <MdiIcon :path="mdiPlus" :size="15" />
-        New stack
+        {{ t('hosts.containers.newStack') }}
       </button>
       <button class="btn btn-primary btn-sm" type="button" @click="runOpen = true">
         <MdiIcon :path="mdiPlayCircleOutline" :size="16" />
-        Run container
+        {{ t('hosts.containers.runContainer') }}
       </button>
     </div>
 
@@ -767,7 +870,7 @@ onBeforeUnmount(() => {
 
     <div v-if="loading" class="glass-soft flex items-center justify-center gap-2 py-12 text-sm text-slate-400">
       <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-      Loading containers and stacks…
+      {{ t('hosts.containers.loading') }}
     </div>
 
     <div v-else-if="visibleGroups.length === 0" class="glass-soft flex flex-col items-center gap-2 py-12 text-center">
@@ -775,15 +878,15 @@ onBeforeUnmount(() => {
       <p class="text-sm font-semibold text-slate-300">
         {{
           filtering
-            ? 'No containers match the filter'
-            : 'No containers or stacks on this host yet'
+            ? t('hosts.containers.emptyFilterTitle')
+            : t('hosts.containers.emptyTitle')
         }}
       </p>
       <p class="text-xs text-slate-500">
         {{
           filtering
-            ? 'Try a different search, group name or state.'
-            : 'Run a container, create a stack, or deploy a project to get started.'
+            ? t('hosts.containers.emptyFilterHint')
+            : t('hosts.containers.emptyHint')
         }}
       </p>
     </div>
@@ -801,7 +904,7 @@ onBeforeUnmount(() => {
           <button
             class="flex h-8 w-8 flex-none items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:text-white"
             type="button"
-            :title="isCollapsed(group.key) ? 'Expand group' : 'Collapse group'"
+            :title="isCollapsed(group.key) ? t('hosts.containers.expandGroup') : t('hosts.containers.collapseGroup')"
             :aria-expanded="!isCollapsed(group.key)"
             @click="toggleGroup(group.key)"
           >
@@ -818,12 +921,16 @@ onBeforeUnmount(() => {
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="truncate text-sm font-bold text-white">{{ group.title }}</h3>
-              <span v-if="group.managed" class="pill pill-accent pill-sm">managed stack</span>
-              <span v-else-if="!group.standalone" class="pill pill-sm">compose stack</span>
-              <span v-else class="pill pill-sm">standalone</span>
+              <span v-if="group.managed" class="pill pill-accent pill-sm">{{ t('hosts.containers.pills.managed') }}</span>
+              <span v-else-if="!group.standalone" class="pill pill-sm">{{ t('hosts.containers.pills.compose') }}</span>
+              <span v-else class="pill pill-sm">{{ t('hosts.containers.pills.standalone') }}</span>
               <StatusPill :state="group.state" :label="group.stateLabel" :tone="group.tone" />
               <span class="text-[11.5px] font-semibold text-slate-400">
-                {{ group.total }} container{{ group.total === 1 ? '' : 's' }}
+                {{
+                  group.total === 1
+                    ? t('hosts.containers.countOne', { count: group.total })
+                    : t('hosts.containers.countMany', { count: group.total })
+                }}
               </span>
             </div>
             <p class="mono mt-0.5 truncate text-[11.5px] text-slate-500" :title="group.subtitle">{{ group.subtitle }}</p>
@@ -839,7 +946,7 @@ onBeforeUnmount(() => {
                 @click="runStackAction(group.stack, 'up')"
               >
                 <MdiIcon :path="mdiCloudUploadOutline" :size="15" />
-                Up
+                {{ t('hosts.containers.buttons.up') }}
               </button>
               <button
                 class="btn btn-sm"
@@ -848,7 +955,7 @@ onBeforeUnmount(() => {
                 @click="runStackAction(group.stack, 'restart')"
               >
                 <MdiIcon :path="mdiRestart" :size="15" />
-                Restart
+                {{ t('hosts.containers.buttons.restart') }}
               </button>
               <button
                 class="btn btn-sm"
@@ -857,7 +964,7 @@ onBeforeUnmount(() => {
                 @click="runStackAction(group.stack, 'stop')"
               >
                 <MdiIcon :path="mdiStop" :size="15" />
-                Stop
+                {{ t('hosts.containers.buttons.stop') }}
               </button>
               <button
                 class="btn btn-sm"
@@ -866,7 +973,7 @@ onBeforeUnmount(() => {
                 @click="runStackAction(group.stack, 'pull')"
               >
                 <MdiIcon :path="mdiDownload" :size="15" />
-                Pull
+                {{ t('hosts.containers.buttons.pull') }}
               </button>
               <button
                 class="btn btn-danger btn-sm"
@@ -875,13 +982,13 @@ onBeforeUnmount(() => {
                 @click="runStackAction(group.stack, 'down')"
               >
                 <MdiIcon :path="mdiStop" :size="15" />
-                Down
+                {{ t('hosts.containers.buttons.down') }}
               </button>
               <span class="flex items-center gap-1">
                 <button
                   class="btn btn-ghost btn-icon btn-sm"
                   type="button"
-                  title="Edit stack"
+                  :title="t('hosts.containers.editStack')"
                   @click="editStack(group.stack)"
                 >
                   <MdiIcon :path="mdiPencil" :size="15" />
@@ -889,7 +996,7 @@ onBeforeUnmount(() => {
                 <button
                   class="btn btn-ghost btn-danger-ghost btn-icon btn-sm"
                   type="button"
-                  title="Delete stack record"
+                  :title="t('hosts.containers.deleteStackTitle')"
                   @click="removeStack(group.stack)"
                 >
                   <MdiIcon :path="mdiTrashCanOutline" :size="15" />
@@ -904,7 +1011,7 @@ onBeforeUnmount(() => {
               @click="stopComposeGroup(group)"
             >
               <MdiIcon :path="mdiStop" :size="15" />
-              Compose down
+              {{ t('hosts.containers.composeDown') }}
             </button>
           </div>
         </header>
@@ -912,7 +1019,9 @@ onBeforeUnmount(() => {
         <!-- Group containers -->
         <div v-show="!isCollapsed(group.key)">
           <p v-if="group.containers.length === 0" class="px-4 py-5 text-center text-xs text-slate-500">
-            No containers on this host yet. Use <span class="font-semibold text-slate-300">Up</span> to deploy this stack.
+            {{ t('hosts.containers.noContainersUse') }}
+            <span class="font-semibold text-slate-300">{{ t('hosts.containers.buttons.up') }}</span>
+            {{ t('hosts.containers.noContainersDeploy') }}
           </p>
 
           <article v-for="c in group.containers" :key="c.id" class="data-row group-row">
@@ -945,7 +1054,7 @@ onBeforeUnmount(() => {
                 v-if="c.state === 'running'"
                 class="btn btn-ghost btn-icon btn-sm"
                 type="button"
-                title="Stop"
+                :title="t('hosts.containers.tips.stop')"
                 :disabled="busyId === c.id"
                 @click="act(c.id, c.name, 'stop')"
               >
@@ -955,7 +1064,7 @@ onBeforeUnmount(() => {
                 v-if="c.state === 'running'"
                 class="btn btn-ghost btn-icon btn-sm"
                 type="button"
-                title="Pause"
+                :title="t('hosts.containers.tips.pause')"
                 :disabled="busyId === c.id"
                 @click="act(c.id, c.name, 'pause')"
               >
@@ -965,7 +1074,7 @@ onBeforeUnmount(() => {
                 v-if="c.state === 'paused'"
                 class="btn btn-ghost btn-icon btn-sm"
                 type="button"
-                title="Unpause"
+                :title="t('hosts.containers.tips.unpause')"
                 :disabled="busyId === c.id"
                 @click="act(c.id, c.name, 'unpause')"
               >
@@ -975,7 +1084,7 @@ onBeforeUnmount(() => {
                 v-if="c.state !== 'running' && c.state !== 'paused'"
                 class="btn btn-ghost btn-icon btn-sm"
                 type="button"
-                title="Start"
+                :title="t('hosts.containers.tips.start')"
                 :disabled="busyId === c.id"
                 @click="act(c.id, c.name, 'start')"
               >
@@ -984,7 +1093,7 @@ onBeforeUnmount(() => {
               <button
                 class="btn btn-ghost btn-icon btn-sm"
                 type="button"
-                title="Restart"
+                :title="t('hosts.containers.tips.restart')"
                 :disabled="busyId === c.id"
                 @click="act(c.id, c.name, 'restart')"
               >
@@ -993,22 +1102,25 @@ onBeforeUnmount(() => {
               <button
                 class="btn btn-ghost btn-icon btn-sm"
                 type="button"
-                :title="c.state === 'running' ? 'Exec terminal' : 'Exec terminal (container is not running)'"
+                :title="c.state === 'running' ? t('hosts.containers.tips.exec') : t('hosts.containers.tips.execDisabled')"
                 :disabled="c.state !== 'running'"
                 @click="openExec(c)"
               >
                 <MdiIcon :path="mdiConsoleLine" :size="16" class="accent-text" />
               </button>
-              <button class="btn btn-ghost btn-icon btn-sm" type="button" title="Follow logs" @click="followLogs(c.id, c.name)">
+              <button class="btn btn-ghost btn-icon btn-sm" type="button" :title="t('hosts.containers.tips.logs')" @click="followLogs(c.id, c.name)">
                 <MdiIcon :path="mdiConsole" :size="16" />
               </button>
-              <button class="btn btn-ghost btn-icon btn-sm" type="button" title="Inspect" @click="inspect(c.id, c.name)">
+              <button class="btn btn-ghost btn-icon btn-sm" type="button" :title="t('hosts.containers.tips.inspect')" @click="inspect(c.id, c.name)">
                 <MdiIcon :path="mdiInformation" :size="16" />
+              </button>
+              <button class="btn btn-ghost btn-icon btn-sm" type="button" :title="t('hosts.containers.tips.networks')" @click="openNetworks(c)">
+                <MdiIcon :path="mdiLanConnect" :size="16" class="text-violet-300" />
               </button>
               <button
                 class="btn btn-ghost btn-danger-ghost btn-icon btn-sm"
                 type="button"
-                title="Remove"
+                :title="t('hosts.containers.tips.remove')"
                 :disabled="busyId === c.id"
                 @click="act(c.id, c.name, 'remove')"
               >
@@ -1032,6 +1144,14 @@ onBeforeUnmount(() => {
       :image="execTarget?.image ?? ''"
       :running="execTarget?.state === 'running'"
       @close="execOpen = false"
+    />
+
+    <ContainerNetworksModal
+      :open="networksOpen"
+      :host-id="hostId"
+      :container-id="networksTarget?.id ?? ''"
+      :container-name="networksTarget?.name ?? ''"
+      @close="networksOpen = false"
     />
 
     <LogModal
@@ -1059,7 +1179,7 @@ onBeforeUnmount(() => {
     <BaseModal :open="inspectOpen" :title="inspectTitle" :icon="mdiInformation" width="max-w-3xl" @close="inspectOpen = false">
       <pre class="code-surface mono scroll-area max-h-[56vh] overflow-auto p-4 text-[11.5px] leading-relaxed text-slate-300">{{ inspectText }}</pre>
       <template #footer>
-        <button class="btn btn-sm" type="button" @click="inspectOpen = false">Close</button>
+        <button class="btn btn-sm" type="button" @click="inspectOpen = false">{{ t('common.actions.close') }}</button>
       </template>
     </BaseModal>
   </div>

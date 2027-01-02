@@ -11,9 +11,10 @@
  * @module views/HostDetailView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-02T11:50:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T11:50:00+03:00 | by AI Agent | Updated containers and storage quick-action hints to mention Docker network connect and disconnect
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized host detail workspace strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Updated Images quick action hint to mention cloning between hosts
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Updated Images quick action hint to mention import, export and tag management

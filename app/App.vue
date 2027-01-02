@@ -11,9 +11,10 @@
  * @module App
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T11:25:00Z
+ * @lastModified 2027-01-02T12:05:00+03:00
  *
  * @changelog
+ *   - 2027-01-02T12:05:00+03:00 | by AI Agent | Raised the global confirm dialog above parent modals so disconnect confirmation returns to the networks dialog
  *   - 2027-01-01T11:25:00Z | by AI Agent | Added type-to-confirm text input to the global confirm dialog and disabled confirmation until the required element name matches
  *   - 2027-01-01T11:15:00Z | by AI Agent | Localized shell navigation, tabs, boot and lock states, toasts and confirm actions, translated live tab titles and added RTL-safe logical layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Mounted the unsaved-changes prompt, guarded tab activation/closing, app lock and window close, and kept the active tab in sync with successful navigation
@@ -683,6 +684,7 @@ onBeforeUnmount(() => {
       :title="ui.confirmState.title"
       :icon="mdiAlertCircle"
       width="max-w-md"
+      :layer="110"
       @close="ui.answerConfirm(false)"
     >
       <p class="whitespace-pre-line text-sm leading-relaxed text-slate-300">
