@@ -9,13 +9,15 @@
  * @module components/RunContainerModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized run container modal strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created run container modal with ports, env, volumes, network and command fields
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiPlayCircleOutline, mdiRocket } from '@mdi/js'
 import * as api from '@/lib/api'
 import { lines } from '@/lib/format'
@@ -30,6 +32,7 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'created'): void }>()
 
 const ui = useUiStore()
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /** Form state for the new container. */
 const form = reactive({
@@ -100,7 +103,7 @@ watch(
 async function submit(): Promise<boolean> {
   if (running.value) return false
   if (!form.image.trim()) {
-    ui.toast('Image reference is required', 'error')
+    ui.toast(t('hosts.runContainer.errors.imageRequired'), 'error')
     return false
   }
   running.value = true
@@ -115,7 +118,7 @@ async function submit(): Promise<boolean> {
       network: form.network.trim() || undefined,
       command: form.command.trim() || undefined,
     })
-    ui.toast(`Container started (${id.slice(0, 12)})`, 'success')
+    ui.toast(t('hosts.runContainer.started', { id: id.slice(0, 12) }), 'success')
     emit('created')
     emit('close')
     return true
@@ -129,7 +132,7 @@ async function submit(): Promise<boolean> {
 
 /** Guard id used when closing this modal so only its draft is checked. */
 const guardId = useUnsavedGuard({
-  label: 'Run container form',
+  label: t('hosts.runContainer.guardLabel'),
   isDirty: () => dirty.value,
   save: () => submit(),
 })
@@ -138,8 +141,8 @@ const guardId = useUnsavedGuard({
 <template>
   <BaseModal
     :open="open"
-    title="Run a container"
-    subtitle="Runs docker run -d on the selected host"
+    :title="t('hosts.runContainer.title')"
+    :subtitle="t('hosts.runContainer.subtitle')"
     :icon="mdiRocket"
     width="max-w-2xl"
     :dismissible="!running"
@@ -147,18 +150,21 @@ const guardId = useUnsavedGuard({
   >
     <form class="grid grid-cols-1 gap-4 sm:grid-cols-2" @submit.prevent="submit">
       <div class="sm:col-span-2">
-        <label class="label">Image</label>
-        <input v-model="form.image" class="input mono" placeholder="nginx:alpine" autofocus />
-        <p class="field-hint">Images are pulled automatically by Docker when not present locally.</p>
+        <label class="label">{{ t('hosts.runContainer.fields.image') }}</label>
+        <input v-model="form.image" class="input mono" dir="ltr" placeholder="nginx:alpine" autofocus />
+        <p class="field-hint">{{ t('hosts.runContainer.hints.image') }}</p>
       </div>
       <div>
-        <label class="label">Container name <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-        <input v-model="form.name" class="input mono" placeholder="my-web" />
+        <label class="label">
+          {{ t('hosts.runContainer.fields.name') }}
+          <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+        </label>
+        <input v-model="form.name" class="input mono" dir="ltr" placeholder="my-web" />
       </div>
       <div>
-        <label class="label">Restart policy</label>
+        <label class="label">{{ t('hosts.runContainer.fields.restartPolicy') }}</label>
         <select v-model="form.restartPolicy" class="select">
-          <option value="">Default (no)</option>
+          <option value="">{{ t('hosts.runContainer.restartDefault') }}</option>
           <option value="no">no</option>
           <option value="on-failure">on-failure</option>
           <option value="always">always</option>
@@ -166,34 +172,68 @@ const guardId = useUnsavedGuard({
         </select>
       </div>
       <div>
-        <label class="label">Port mappings</label>
-        <textarea v-model="form.ports" class="textarea mono h-24" spellcheck="false" placeholder="8080:80&#10;127.0.0.1:5432:5432" />
-        <p class="field-hint">One mapping per line: host:container or host:container/proto.</p>
+        <label class="label">{{ t('hosts.runContainer.fields.ports') }}</label>
+        <textarea
+          v-model="form.ports"
+          class="textarea mono h-24"
+          dir="ltr"
+          spellcheck="false"
+          placeholder="8080:80&#10;127.0.0.1:5432:5432"
+        />
+        <p class="field-hint">{{ t('hosts.runContainer.hints.ports') }}</p>
       </div>
       <div>
-        <label class="label">Environment variables</label>
-        <textarea v-model="form.env" class="textarea mono h-24" spellcheck="false" placeholder="TZ=UTC&#10;APP_ENV=production" />
-        <p class="field-hint">One KEY=VALUE pair per line.</p>
+        <label class="label">{{ t('hosts.runContainer.fields.env') }}</label>
+        <textarea
+          v-model="form.env"
+          class="textarea mono h-24"
+          dir="ltr"
+          spellcheck="false"
+          placeholder="TZ=UTC&#10;APP_ENV=production"
+        />
+        <p class="field-hint">{{ t('hosts.runContainer.hints.env') }}</p>
       </div>
       <div>
-        <label class="label">Volumes</label>
-        <textarea v-model="form.volumes" class="textarea mono h-24" spellcheck="false" placeholder="my-data:/var/lib/data&#10;/host/path:/container/path:ro" />
-        <p class="field-hint">One mount per line: source:target[:options].</p>
+        <label class="label">{{ t('hosts.runContainer.fields.volumes') }}</label>
+        <textarea
+          v-model="form.volumes"
+          class="textarea mono h-24"
+          dir="ltr"
+          spellcheck="false"
+          placeholder="my-data:/var/lib/data&#10;/host/path:/container/path:ro"
+        />
+        <p class="field-hint">{{ t('hosts.runContainer.hints.volumes') }}</p>
       </div>
       <div>
-        <label class="label">Network <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-        <input v-model="form.network" class="input mono" placeholder="bridge, host or a custom network" />
-        <label class="label mt-3">Command override <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-        <input v-model="form.command" class="input mono" placeholder="e.g. /bin/sh -c 'sleep infinity'" />
+        <label class="label">
+          {{ t('hosts.runContainer.fields.network') }}
+          <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+        </label>
+        <input
+          v-model="form.network"
+          class="input mono"
+          :placeholder="t('hosts.runContainer.placeholders.network')"
+        />
+        <label class="label mt-3">
+          {{ t('hosts.runContainer.fields.command') }}
+          <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+        </label>
+        <input
+          v-model="form.command"
+          class="input mono"
+          :placeholder="t('hosts.runContainer.placeholders.command')"
+        />
       </div>
       <button type="submit" class="hidden" />
     </form>
 
     <template #footer>
-      <button class="btn" type="button" :disabled="running" @click="requestClose">Cancel</button>
+      <button class="btn" type="button" :disabled="running" @click="requestClose">
+        {{ t('common.actions.cancel') }}
+      </button>
       <button class="btn btn-primary" type="button" :disabled="running" @click="submit">
         <MdiIcon :path="mdiPlayCircleOutline" :size="17" />
-        {{ running ? 'Starting…' : 'Run container' }}
+        {{ running ? t('hosts.runContainer.starting') : t('hosts.runContainer.submit') }}
       </button>
     </template>
   </BaseModal>

@@ -11,9 +11,10 @@
  * @module views/HostDetailView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T00:47:25Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized host detail workspace strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Updated Images quick action hint to mention cloning between hosts
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Updated Images quick action hint to mention import, export and tag management
  *   - 2026-12-30T21:12:00Z | by Eng.Adel Agent | Moved stacks management into the Containers tab and replaced the Stacks tab with Storage quick action
@@ -21,6 +22,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import {
   mdiArrowLeft,
   mdiBroom,
@@ -51,6 +53,7 @@ const router = useRouter()
 const app = useAppStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
+const { t } = useI18n()
 
 /** Host id from the route. */
 const hostId = computed(() => String(route.params.id ?? ''))
@@ -67,14 +70,18 @@ const stats = ref<HostStats | null>(null)
 /** Whether overview stats are loading. */
 const statsLoading = ref(false)
 
-/** Sub-tab descriptors. */
-const tabs = [
-  { key: 'overview', label: 'Overview', icon: mdiServerNetwork },
-  { key: 'containers', label: 'Containers', icon: mdiCubeOutline },
-  { key: 'images', label: 'Images', icon: mdiImageOutline },
-  { key: 'storage', label: 'Volumes & networks', icon: mdiHarddisk },
-  { key: 'system', label: 'System', icon: mdiBroom },
-]
+/**
+ * Sub-tab descriptors translated for the active locale.
+ *
+ * @returns {Array<{ key: string, label: string, icon: string }>} Available detail tabs.
+ */
+const tabs = computed(() => [
+  { key: 'overview', label: t('hosts.detail.tabs.overview'), icon: mdiServerNetwork },
+  { key: 'containers', label: t('hosts.detail.tabs.containers'), icon: mdiCubeOutline },
+  { key: 'images', label: t('hosts.detail.tabs.images'), icon: mdiImageOutline },
+  { key: 'storage', label: t('hosts.detail.tabs.storage'), icon: mdiHarddisk },
+  { key: 'system', label: t('hosts.detail.tabs.system'), icon: mdiBroom },
+])
 
 /** Online summary for the host. */
 const summary = computed(() => app.summaries[hostId.value] ?? null)
@@ -176,19 +183,19 @@ onMounted(async () => {
       <div class="glass-soft flex h-14 w-14 items-center justify-center text-slate-400">
         <MdiIcon :path="mdiServerNetwork" :size="28" />
       </div>
-      <h2 class="text-lg font-bold text-white">Host not found</h2>
-      <p class="max-w-sm text-sm text-slate-400">This host may have been deleted. Return to the hosts list to pick another one.</p>
+      <h2 class="text-lg font-bold text-white">{{ t('hosts.detail.notFound.title') }}</h2>
+      <p class="max-w-sm text-sm text-slate-400">{{ t('hosts.detail.notFound.text') }}</p>
       <button class="btn btn-primary" type="button" @click="goBack">
-        <MdiIcon :path="mdiArrowLeft" :size="16" />
-        Back to hosts
+        <MdiIcon :path="mdiArrowLeft" :size="16" class="rtl:rotate-180" />
+        {{ t('hosts.detail.notFound.back') }}
       </button>
     </section>
 
     <template v-else-if="host">
       <!-- Header -->
       <section class="glass flex flex-wrap items-center gap-4 p-5">
-        <button class="btn btn-ghost btn-icon" type="button" title="Back to hosts" @click="goBack">
-          <MdiIcon :path="mdiArrowLeft" :size="20" />
+        <button class="btn btn-ghost btn-icon" type="button" :title="t('hosts.detail.notFound.back')" @click="goBack">
+          <MdiIcon :path="mdiArrowLeft" :size="20" class="rtl:rotate-180" />
         </button>
         <div
           class="flex h-12 w-12 flex-none items-center justify-center rounded-2xl border border-white/10"
@@ -200,26 +207,32 @@ onMounted(async () => {
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="truncate text-xl font-extrabold tracking-tight text-white">{{ host.name }}</h1>
             <span class="pill" :class="host.kind === 'local' ? 'pill-info' : 'pill-accent'">
-              {{ host.kind === 'local' ? 'Local' : 'SSH' }}
+              {{ host.kind === 'local' ? t('hosts.common.local') : t('hosts.common.ssh') }}
             </span>
             <StatusPill
               v-if="summary"
               :state="summary.online ? 'online' : 'offline'"
-              :label="summary.online ? `Online${summary.version ? ` · Docker ${summary.version}` : ''}` : 'Offline'"
+              :label="
+                summary.online
+                  ? summary.version
+                    ? t('hosts.detail.onlineWithVersion', { version: summary.version })
+                    : t('common.status.online')
+                  : t('common.status.offline')
+              "
             />
-            <span v-else class="pill">Checking…</span>
+            <span v-else class="pill">{{ t('common.status.checking') }}</span>
           </div>
-          <p class="mono mt-1 truncate text-[12px] text-slate-400">
-            {{ host.kind === 'local' ? host.dockerHost || 'Local Docker socket' : `${host.sshUser}@${host.sshHost}:${host.sshPort ?? 22}` }}
+          <p class="mono mt-1 truncate text-[12px] text-slate-400" dir="ltr">
+            {{ host.kind === 'local' ? host.dockerHost || t('hosts.common.localSocket') : `${host.sshUser}@${host.sshHost}:${host.sshPort ?? 22}` }}
           </p>
         </div>
         <button class="btn" type="button" @click="editOpen = true">
           <MdiIcon :path="mdiPencil" :size="16" />
-          Edit connection
+          {{ t('hosts.detail.editConnection') }}
         </button>
         <button class="btn" type="button" @click="refreshAll">
           <MdiIcon :path="mdiRefresh" :size="16" :class="{ spin: statsLoading }" />
-          Refresh
+          {{ t('common.actions.refresh') }}
         </button>
       </section>
 
@@ -243,13 +256,18 @@ onMounted(async () => {
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <article class="glass glass-hover flex flex-col gap-3 p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Containers</span>
+              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('hosts.detail.stats.containers') }}</span>
               <MdiIcon :path="mdiCubeOutline" :size="20" class="accent-text" />
             </div>
             <div>
               <p class="text-3xl font-extrabold tracking-tight text-white">{{ stats?.running ?? '—' }}</p>
               <p class="mt-0.5 text-xs text-slate-400">
-                running of {{ stats?.containersTotal ?? '—' }} · {{ stats?.stopped ?? 0 }} stopped
+                {{
+                  t('hosts.detail.stats.containersMeta', {
+                    total: stats?.containersTotal ?? '—',
+                    stopped: stats?.stopped ?? 0,
+                  })
+                }}
               </p>
             </div>
             <div class="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
@@ -264,105 +282,115 @@ onMounted(async () => {
 
           <article class="glass glass-hover flex flex-col gap-3 p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Images</span>
+              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('hosts.detail.stats.images') }}</span>
               <MdiIcon :path="mdiImageOutline" :size="20" class="text-violet-300" />
             </div>
             <p class="text-3xl font-extrabold tracking-tight text-white">{{ stats?.images ?? '—' }}</p>
-            <p class="text-xs text-slate-400">local image layers cached on this host</p>
+            <p class="text-xs text-slate-400">{{ t('hosts.detail.stats.imagesMeta') }}</p>
           </article>
 
           <article class="glass glass-hover flex flex-col gap-3 p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Storage</span>
+              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('hosts.detail.stats.storage') }}</span>
               <MdiIcon :path="mdiHarddisk" :size="20" class="text-sky-300" />
             </div>
             <p class="text-3xl font-extrabold tracking-tight text-white">{{ stats?.volumes ?? '—' }}</p>
-            <p class="text-xs text-slate-400">{{ stats?.networks ?? '—' }} networks · {{ stats?.stacks ?? '—' }} stacks</p>
+            <p class="text-xs text-slate-400">
+              {{ t('hosts.detail.stats.storageMeta', { networks: stats?.networks ?? '—', stacks: stats?.stacks ?? '—' }) }}
+            </p>
           </article>
 
           <article class="glass glass-hover flex flex-col gap-3 p-4">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Daemon</span>
+              <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ t('hosts.detail.stats.daemon') }}</span>
               <MdiIcon :path="mdiServerNetwork" :size="20" class="text-emerald-300" />
             </div>
             <p class="text-3xl font-extrabold tracking-tight text-white">{{ summary?.version ?? '—' }}</p>
-            <p class="text-xs text-slate-400">{{ memoryText }} memory · {{ stats?.info?.NCPU ?? '—' }} CPUs</p>
+            <p class="text-xs text-slate-400">
+              {{ t('hosts.detail.stats.daemonMeta', { memory: memoryText, cpus: stats?.info?.NCPU ?? '—' }) }}
+            </p>
           </article>
         </div>
 
         <div class="grid grid-cols-1 gap-3 xl:grid-cols-3">
           <section class="glass-soft p-4 xl:col-span-2">
-            <h2 class="mb-3 text-sm font-bold text-white">Quick actions</h2>
+            <h2 class="mb-3 text-sm font-bold text-white">{{ t('hosts.detail.quick.title') }}</h2>
             <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
-              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-left transition hover:border-white/20" type="button" @click="tab = 'containers'">
+              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-start transition hover:border-white/20" type="button" @click="tab = 'containers'">
                 <MdiIcon :path="mdiCubeOutline" :size="20" class="accent-text" />
-                <span class="text-[13px] font-bold text-white">Containers</span>
-                <span class="text-[11px] text-slate-400">Run, inspect, logs</span>
+                <span class="text-[13px] font-bold text-white">{{ t('hosts.detail.quick.containers') }}</span>
+                <span class="text-[11px] text-slate-400">{{ t('hosts.detail.quick.containersHint') }}</span>
               </button>
-              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-left transition hover:border-white/20" type="button" @click="tab = 'images'">
+              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-start transition hover:border-white/20" type="button" @click="tab = 'images'">
                 <MdiIcon :path="mdiImageOutline" :size="20" class="text-violet-300" />
-                <span class="text-[13px] font-bold text-white">Images</span>
-                <span class="text-[11px] text-slate-400">Pull, clone, import, export, tags</span>
+                <span class="text-[13px] font-bold text-white">{{ t('hosts.detail.quick.images') }}</span>
+                <span class="text-[11px] text-slate-400">{{ t('hosts.detail.quick.imagesHint') }}</span>
               </button>
-              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-left transition hover:border-white/20" type="button" @click="tab = 'storage'">
+              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-start transition hover:border-white/20" type="button" @click="tab = 'storage'">
                 <MdiIcon :path="mdiHarddisk" :size="20" class="text-sky-300" />
-                <span class="text-[13px] font-bold text-white">Storage</span>
-                <span class="text-[11px] text-slate-400">Volumes and networks</span>
+                <span class="text-[13px] font-bold text-white">{{ t('hosts.detail.quick.storage') }}</span>
+                <span class="text-[11px] text-slate-400">{{ t('hosts.detail.quick.storageHint') }}</span>
               </button>
-              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-left transition hover:border-white/20" type="button" @click="tab = 'system'">
+              <button class="glass-inset flex flex-col items-start gap-1.5 px-3.5 py-3 text-start transition hover:border-white/20" type="button" @click="tab = 'system'">
                 <MdiIcon :path="mdiBroom" :size="20" class="text-amber-300" />
-                <span class="text-[13px] font-bold text-white">Prune</span>
-                <span class="text-[11px] text-slate-400">Reclaim disk space</span>
+                <span class="text-[13px] font-bold text-white">{{ t('hosts.detail.quick.prune') }}</span>
+                <span class="text-[11px] text-slate-400">{{ t('hosts.detail.quick.pruneHint') }}</span>
               </button>
             </div>
 
             <div class="glass-inset mt-3 grid grid-cols-2 gap-3 p-3.5 md:grid-cols-4">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Operating system</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.detail.info.os') }}</p>
                 <p class="mono mt-0.5 truncate text-[12px] text-slate-200">{{ stats?.info?.OperatingSystem ?? '—' }}</p>
               </div>
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Architecture</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.detail.info.architecture') }}</p>
                 <p class="mono mt-0.5 truncate text-[12px] text-slate-200">{{ stats?.info?.Architecture ?? '—' }}</p>
               </div>
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Storage driver</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.detail.info.storageDriver') }}</p>
                 <p class="mono mt-0.5 truncate text-[12px] text-slate-200">{{ stats?.info?.Driver ?? '—' }}</p>
               </div>
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Kernel</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.detail.info.kernel') }}</p>
                 <p class="mono mt-0.5 truncate text-[12px] text-slate-200">{{ stats?.info?.KernelVersion ?? '—' }}</p>
               </div>
             </div>
           </section>
 
           <section class="glass-soft p-4">
-            <h2 class="mb-3 text-sm font-bold text-white">Connection</h2>
+            <h2 class="mb-3 text-sm font-bold text-white">{{ t('hosts.detail.connection.title') }}</h2>
             <dl class="space-y-2 text-[12.5px]">
               <div class="flex items-center justify-between gap-2">
-                <dt class="text-slate-500">Type</dt>
-                <dd class="font-semibold text-slate-200">{{ host.kind === 'local' ? 'Local engine' : 'SSH tunnel' }}</dd>
+                <dt class="text-slate-500">{{ t('hosts.detail.connection.type') }}</dt>
+                <dd class="font-semibold text-slate-200">
+                  {{ host.kind === 'local' ? t('hosts.common.localEngine') : t('hosts.common.sshTunnel') }}
+                </dd>
               </div>
               <div v-if="host.kind === 'ssh'" class="flex items-center justify-between gap-2">
-                <dt class="text-slate-500">Endpoint</dt>
-                <dd class="mono truncate font-semibold text-slate-200">{{ host.sshUser }}@{{ host.sshHost }}:{{ host.sshPort ?? 22 }}</dd>
+                <dt class="text-slate-500">{{ t('hosts.detail.connection.endpoint') }}</dt>
+                <dd class="mono truncate font-semibold text-slate-200" dir="ltr">{{ host.sshUser }}@{{ host.sshHost }}:{{ host.sshPort ?? 22 }}</dd>
               </div>
               <div v-if="host.kind === 'ssh'" class="flex items-center justify-between gap-2">
-                <dt class="text-slate-500">Authentication</dt>
-                <dd class="font-semibold text-slate-200">{{ host.authType === 'key' ? 'Private key' : 'Password' }}</dd>
+                <dt class="text-slate-500">{{ t('hosts.detail.connection.authentication') }}</dt>
+                <dd class="font-semibold text-slate-200">
+                  {{ host.authType === 'key' ? t('hosts.common.privateKey') : t('hosts.common.password') }}
+                </dd>
               </div>
               <div v-if="host.kind === 'ssh'" class="flex items-center justify-between gap-2">
-                <dt class="text-slate-500">Host key</dt>
+                <dt class="text-slate-500">{{ t('hosts.detail.connection.hostKey') }}</dt>
                 <dd class="font-semibold" :class="host.hostFingerprint ? 'text-emerald-300' : 'text-amber-300'">
-                  {{ host.hostFingerprint ? 'Pinned' : 'Not pinned' }}
+                  {{ host.hostFingerprint ? t('hosts.detail.connection.pinned') : t('hosts.detail.connection.notPinned') }}
                 </dd>
               </div>
               <div v-else class="flex items-center justify-between gap-2">
-                <dt class="text-slate-500">Endpoint</dt>
-                <dd class="mono truncate font-semibold text-slate-200">{{ host.dockerHost || 'default socket' }}</dd>
+                <dt class="text-slate-500">{{ t('hosts.detail.connection.endpoint') }}</dt>
+                <dd class="mono truncate font-semibold text-slate-200" dir="ltr">
+                  {{ host.dockerHost || t('hosts.detail.connection.defaultSocket') }}
+                </dd>
               </div>
               <div class="flex items-center justify-between gap-2">
-                <dt class="text-slate-500">Added</dt>
+                <dt class="text-slate-500">{{ t('hosts.detail.connection.added') }}</dt>
                 <dd class="font-semibold text-slate-200">{{ new Date(host.createdAt).toLocaleDateString() }}</dd>
               </div>
             </dl>

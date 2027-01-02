@@ -9,13 +9,16 @@
  * @module views/HostsView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the host name in the delete confirmation dialog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized hosts inventory view strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created hosts inventory view with live status cards, add/edit modal and delete flow
  */
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import {
   mdiCircleSmall,
   mdiDocker,
@@ -38,6 +41,7 @@ import { useUiStore } from '@/stores/ui'
 const router = useRouter()
 const app = useAppStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 /** Whether the add/edit modal is visible. */
 const formOpen = ref(false)
@@ -108,15 +112,15 @@ async function onSaved(host: Host): Promise<void> {
  */
 async function removeHost(host: Host): Promise<void> {
   const ok = await ui.confirm({
-    title: `Delete “${host.name}”?`,
-    message:
-      'This removes the connection, its encrypted credentials, managed stacks, projects and deployment history. Containers on the host are not touched.',
-    confirmLabel: 'Delete host',
+    title: t('hosts.list.deleteConfirmTitle', { name: host.name }),
+    message: t('hosts.list.deleteConfirmMessage'),
+    confirmLabel: t('hosts.list.deleteTitle'),
+    requireText: host.name,
   })
   if (!ok) return
   try {
     await api.deleteHost(host.id)
-    ui.toast(`Host “${host.name}” deleted`, 'success')
+    ui.toast(t('hosts.list.deleted', { name: host.name }), 'success')
     await refresh()
     void app.loadProjects()
   } catch (e: unknown) {
@@ -131,7 +135,7 @@ async function removeHost(host: Host): Promise<void> {
  * @returns {string} Connection target text.
  */
 function targetOf(host: Host): string {
-  if (host.kind === 'local') return host.dockerHost || 'Local Docker socket'
+  if (host.kind === 'local') return host.dockerHost || t('hosts.common.localSocket')
   const port = host.sshPort && host.sshPort !== 22 ? `:${host.sshPort}` : ''
   return `${host.sshUser ?? 'user'}@${host.sshHost ?? 'host'}${port}`
 }
@@ -154,18 +158,18 @@ onMounted(async () => {
         <MdiIcon :path="mdiServerNetwork" :size="26" />
       </div>
       <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-extrabold tracking-tight text-white">Docker hosts</h1>
+        <h1 class="text-xl font-extrabold tracking-tight text-white">{{ t('hosts.list.title') }}</h1>
         <p class="mt-0.5 text-sm text-slate-400">
-          Local engines and remote servers reachable over SSH with pinned host keys.
+          {{ t('hosts.list.subtitle') }}
         </p>
       </div>
       <button class="btn" type="button" @click="refresh">
         <MdiIcon :path="mdiRefresh" :size="16" />
-        Refresh
+        {{ t('common.actions.refresh') }}
       </button>
       <button class="btn btn-primary" type="button" @click="addHost">
         <MdiIcon :path="mdiPlus" :size="17" />
-        Add host
+        {{ t('hosts.list.addHost') }}
       </button>
     </section>
 
@@ -175,15 +179,14 @@ onMounted(async () => {
         <MdiIcon :path="mdiDocker" :size="34" />
       </div>
       <div>
-        <h2 class="text-lg font-bold text-white">No hosts connected yet</h2>
+        <h2 class="text-lg font-bold text-white">{{ t('hosts.list.emptyTitle') }}</h2>
         <p class="mx-auto mt-1 max-w-md text-sm text-slate-400">
-          Start with the Docker engine on this computer, or connect a remote server over SSH to manage its containers and
-          deployments.
+          {{ t('hosts.list.emptyText') }}
         </p>
       </div>
       <button class="btn btn-primary" type="button" @click="addHost">
         <MdiIcon :path="mdiPlus" :size="17" />
-        Add your first host
+        {{ t('hosts.list.addFirst') }}
       </button>
     </section>
 
@@ -206,7 +209,7 @@ onMounted(async () => {
             <div class="flex items-center gap-2">
               <h2 class="truncate text-base font-bold text-white">{{ host.name }}</h2>
               <span class="pill" :class="host.kind === 'local' ? 'pill-info' : 'pill-accent'">
-                {{ host.kind === 'local' ? 'Local' : 'SSH' }}
+                {{ host.kind === 'local' ? t('hosts.common.local') : t('hosts.common.ssh') }}
               </span>
             </div>
             <p class="mono mt-1 truncate text-[12px] text-slate-400">{{ targetOf(host) }}</p>
@@ -215,7 +218,7 @@ onMounted(async () => {
             <button
               class="btn btn-ghost btn-icon btn-sm"
               type="button"
-              title="Edit host"
+              :title="t('hosts.list.editTitle')"
               @click.stop="editHost(host)"
             >
               <MdiIcon :path="mdiPencil" :size="16" />
@@ -223,7 +226,7 @@ onMounted(async () => {
             <button
               class="btn btn-ghost btn-danger-ghost btn-icon btn-sm"
               type="button"
-              title="Delete host"
+              :title="t('hosts.list.deleteTitle')"
               @click.stop="removeHost(host)"
             >
               <MdiIcon :path="mdiTrashCanOutline" :size="16" />
@@ -233,7 +236,7 @@ onMounted(async () => {
 
         <div class="grid grid-cols-2 gap-2.5">
           <div class="glass-inset px-3 py-2.5">
-            <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Status</p>
+            <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.list.status') }}</p>
             <p class="mt-1 flex items-center gap-1.5 text-sm font-semibold">
               <template v-if="app.summaries[host.id]">
                 <span
@@ -244,19 +247,19 @@ onMounted(async () => {
                   }"
                 />
                 <span :class="app.summaries[host.id].online ? 'text-emerald-300' : 'text-rose-300'">
-                  {{ app.summaries[host.id].online ? 'Online' : 'Offline' }}
+                  {{ app.summaries[host.id].online ? t('common.status.online') : t('common.status.offline') }}
                 </span>
               </template>
               <template v-else>
                 <MdiIcon :path="mdiCircleSmall" :size="16" class="text-slate-500" />
-                <span class="text-slate-400">Checking…</span>
+                <span class="text-slate-400">{{ t('common.status.checking') }}</span>
               </template>
             </p>
           </div>
           <div class="glass-inset px-3 py-2.5">
-            <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Engine</p>
+            <p class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{{ t('hosts.list.engine') }}</p>
             <p class="mono mt-1 truncate text-sm font-semibold text-slate-200">
-              {{ app.summaries[host.id]?.version ? `Docker ${app.summaries[host.id]?.version}` : '—' }}
+              {{ app.summaries[host.id]?.version ? t('hosts.list.dockerVersion', { version: app.summaries[host.id]?.version }) : '—' }}
             </p>
           </div>
         </div>
@@ -265,20 +268,20 @@ onMounted(async () => {
           <template v-if="host.kind === 'ssh'">
             <span class="chip chip-tag">
               <MdiIcon :path="host.authType === 'key' ? mdiKey : mdiLock" :size="13" />
-              {{ host.authType === 'key' ? 'Private key' : 'Password' }}
+              {{ host.authType === 'key' ? t('hosts.common.privateKey') : t('hosts.common.password') }}
             </span>
             <span class="chip chip-tag">
-              {{ host.hostFingerprint ? 'Host key pinned' : 'Host key not pinned' }}
+              {{ host.hostFingerprint ? t('hosts.list.keyPinned') : t('hosts.list.keyNotPinned') }}
             </span>
           </template>
           <template v-else>
             <span class="chip chip-tag">
               <MdiIcon :path="mdiCircleSmall" :size="13" />
-              Managed on this computer
+              {{ t('hosts.list.managedLocally') }}
             </span>
           </template>
-          <span class="ml-auto inline-flex items-center gap-1 font-semibold text-slate-500 transition group-hover:accent-text">
-            Open workspace
+          <span class="ms-auto inline-flex items-center gap-1 font-semibold text-slate-500 transition group-hover:accent-text">
+            {{ t('hosts.list.openWorkspace') }}
           </span>
         </div>
 

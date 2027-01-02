@@ -8,9 +8,10 @@
  * @module stores/workspace
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Stored translation keys on workspace tabs so the pinned dashboard and static tab labels follow the active language
  *   - 2026-12-31T07:42:00Z | by AI Agent | Deferred removing an active tab until its navigation succeeds so unsaved-change prompts can cancel closing
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added reset action to clear open document tabs when the app locks
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added MDI document tab store with open, update, close and activate actions
@@ -24,8 +25,10 @@ import { mdiViewDashboardOutline } from '@mdi/js'
 export interface WorkspaceTab {
   /** Route path identifying the document. */
   path: string
-  /** Tab label. */
+  /** Tab label used when no translation key is set. */
   title: string
+  /** Optional i18n key for a translatable tab label. */
+  titleKey?: string
   /** Material Design icon path. */
   icon: string
   /** Whether the tab can be closed. */
@@ -40,7 +43,13 @@ export interface WorkspaceTab {
 export const useWorkspaceStore = defineStore('workspace', () => {
   /** Open tabs, dashboard pinned first. */
   const tabs = ref<WorkspaceTab[]>([
-    { path: '/', title: 'Dashboard', icon: mdiViewDashboardOutline, closable: false },
+    {
+      path: '/',
+      title: '',
+      titleKey: 'common.nav.dashboard',
+      icon: mdiViewDashboardOutline,
+      closable: false,
+    },
   ])
   /** Path of the currently active tab. */
   const activePath = ref('/')
@@ -65,6 +74,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const existing = tabs.value.find((t) => t.path === tab.path)
     if (existing) {
       existing.title = tab.title
+      existing.titleKey = tab.titleKey
       existing.icon = tab.icon
     } else {
       tabs.value.push({ ...tab })
@@ -84,6 +94,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const existing = tabs.value.find((t) => t.path === path)
     if (existing) {
       existing.title = title
+      existing.titleKey = undefined
       if (icon) existing.icon = icon
     }
   }
@@ -132,7 +143,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    */
   function reset(): void {
     tabs.value = [
-      { path: '/', title: 'Dashboard', icon: mdiViewDashboardOutline, closable: false },
+      {
+        path: '/',
+        title: '',
+        titleKey: 'common.nav.dashboard',
+        icon: mdiViewDashboardOutline,
+        closable: false,
+      },
     ]
     activePath.value = '/'
   }

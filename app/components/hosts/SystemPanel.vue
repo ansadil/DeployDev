@@ -12,13 +12,16 @@
  * @module components/hosts/SystemPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T21:19:20Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized host system panel strings to Arabic and added RTL-safe layout classes
+ *   - 2027-01-01T10:21:19Z | by AI Agent | Replaced hardcoded chart ring and label colors with theme-aware CSS variables for light mode
  *   - 2026-12-30T21:19:20Z | by Eng.Adel Agent | Added aggregate disk-usage donut and per-resource in-use vs reclaimable mini pie charts with Docker size parsing helpers
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created system panel with disk usage, daemon info and confirmed prune tools
  */
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiBroom, mdiDatabaseOutline, mdiHarddisk, mdiRefresh } from '@mdi/js'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import * as api from '@/lib/api'
@@ -87,6 +90,7 @@ interface DiskSlice {
 }
 
 const ui = useUiStore()
+const { t } = useI18n()
 
 /** Latest host statistics snapshot. */
 const stats = ref<HostStats | null>(null)
@@ -101,15 +105,49 @@ const pruneOutput = ref('')
 /** Prune kind label for the output panel title. */
 const pruneTitle = ref('')
 
-/** Available prune actions with labels and explanations. */
-const pruneActions = [
-  { kind: 'containers', label: 'Containers', hint: 'Removes all stopped containers.' },
-  { kind: 'images', label: 'Images', hint: 'Removes unused and dangling images.' },
-  { kind: 'volumes', label: 'Volumes', hint: 'Removes anonymous and unused volumes.' },
-  { kind: 'networks', label: 'Networks', hint: 'Removes unused custom networks.' },
-  { kind: 'builder', label: 'Build cache', hint: 'Clears the Docker build cache.' },
-  { kind: 'all', label: 'Everything unused', hint: 'Prunes containers, images, volumes, networks and cache.' },
-]
+/**
+ * Available prune actions with translated labels, targets and explanations.
+ *
+ * @returns {Array<{ kind: string, label: string, target: string, hint: string }>} Prune actions.
+ */
+const pruneActions = computed(() => [
+  {
+    kind: 'containers',
+    label: t('hosts.system.prune.actions.containers.label'),
+    target: t('hosts.system.prune.actions.containers.target'),
+    hint: t('hosts.system.prune.actions.containers.hint'),
+  },
+  {
+    kind: 'images',
+    label: t('hosts.system.prune.actions.images.label'),
+    target: t('hosts.system.prune.actions.images.target'),
+    hint: t('hosts.system.prune.actions.images.hint'),
+  },
+  {
+    kind: 'volumes',
+    label: t('hosts.system.prune.actions.volumes.label'),
+    target: t('hosts.system.prune.actions.volumes.target'),
+    hint: t('hosts.system.prune.actions.volumes.hint'),
+  },
+  {
+    kind: 'networks',
+    label: t('hosts.system.prune.actions.networks.label'),
+    target: t('hosts.system.prune.actions.networks.target'),
+    hint: t('hosts.system.prune.actions.networks.hint'),
+  },
+  {
+    kind: 'builder',
+    label: t('hosts.system.prune.actions.builder.label'),
+    target: t('hosts.system.prune.actions.builder.target'),
+    hint: t('hosts.system.prune.actions.builder.hint'),
+  },
+  {
+    kind: 'all',
+    label: t('hosts.system.prune.actions.all.label'),
+    target: t('hosts.system.prune.actions.all.target'),
+    hint: t('hosts.system.prune.actions.all.hint'),
+  },
+])
 
 /** Disk usage rows normalized for the table. */
 const diskRows = computed<DiskRow[]>(() => {
@@ -253,10 +291,17 @@ const diskViewRows = computed<DiskViewRow[]>(() =>
 
     const inUsePercent = totalBytes > 0 ? Math.max(0, 100 - reclaimablePercent) : 0
     const inUseBytes = Math.max(0, totalBytes - reclaimableBytes)
+    const diskLabel = type || t('hosts.system.disk.usageLabel')
     const tooltip =
       totalBytes > 0
-        ? `${type || 'Disk usage'}: ${percentLabel(inUsePercent)} in use (${formatDockerBytes(inUseBytes)}), ${percentLabel(reclaimablePercent)} reclaimable (${formatDockerBytes(reclaimableBytes)})`
-        : `${type || 'Disk usage'}: no size reported`
+        ? t('hosts.system.disk.tooltipUse', {
+            type: diskLabel,
+            inUse: percentLabel(inUsePercent),
+            inUseSize: formatDockerBytes(inUseBytes),
+            reclaimable: percentLabel(reclaimablePercent),
+            reclaimableSize: formatDockerBytes(reclaimableBytes),
+          })
+        : t('hosts.system.disk.tooltipNoSize', { type: diskLabel })
 
     return {
       key: type || `row-${index}`,
@@ -287,7 +332,7 @@ const diskSlices = computed<DiskSlice[]>(() => {
     const percent = total > 0 ? (row.chart.totalBytes / total) * 100 : 0
     const slice: DiskSlice = {
       key: row.key,
-      label: row.type || 'Other',
+      label: row.type || t('hosts.system.disk.other'),
       bytes: row.chart.totalBytes,
       sizeText: formatDockerBytes(row.chart.totalBytes),
       percent,
@@ -318,16 +363,16 @@ const diskSummary = computed(() => {
 const infoPairs = computed<Array<{ label: string; value: string }>>(() => {
   const info = stats.value?.info ?? {}
   const keys: Array<[string, string]> = [
-    ['ServerVersion', 'Server version'],
-    ['OperatingSystem', 'Operating system'],
-    ['OSType', 'OS type'],
-    ['Architecture', 'Architecture'],
-    ['KernelVersion', 'Kernel'],
-    ['NCPU', 'CPU cores'],
-    ['MemTotal', 'Memory'],
-    ['Driver', 'Storage driver'],
-    ['CgroupVersion', 'Cgroup version'],
-    ['DockerRootDir', 'Docker root'],
+    ['ServerVersion', t('hosts.system.daemon.fields.serverVersion')],
+    ['OperatingSystem', t('hosts.system.daemon.fields.operatingSystem')],
+    ['OSType', t('hosts.system.daemon.fields.osType')],
+    ['Architecture', t('hosts.system.daemon.fields.architecture')],
+    ['KernelVersion', t('hosts.system.daemon.fields.kernel')],
+    ['NCPU', t('hosts.system.daemon.fields.cpuCores')],
+    ['MemTotal', t('hosts.system.daemon.fields.memory')],
+    ['Driver', t('hosts.system.daemon.fields.storageDriver')],
+    ['CgroupVersion', t('hosts.system.daemon.fields.cgroupVersion')],
+    ['DockerRootDir', t('hosts.system.daemon.fields.dockerRoot')],
   ]
   return keys.map(([key, label]) => ({ label, value: infoText(info, key) }))
 })
@@ -352,27 +397,27 @@ async function load(): Promise<void> {
 /**
  * Confirms and runs a prune action.
  *
- * @param {{ kind: string; label: string; hint: string }} action - Prune action descriptor.
+ * @param {{ kind: string; label: string; target: string; hint: string }} action - Prune action descriptor.
  * @returns {Promise<void>} Resolves when the prune completes.
  */
-async function prune(action: { kind: string; label: string; hint: string }): Promise<void> {
+async function prune(action: { kind: string; label: string; target: string; hint: string }): Promise<void> {
   const ok = await ui.confirm({
-    title: `Prune ${action.label.toLowerCase()}?`,
-    message: `${action.hint}\n\nThis cannot be undone.`,
-    confirmLabel: `Prune ${action.label.toLowerCase()}`,
+    title: t('hosts.system.prune.confirmTitle', { target: action.target }),
+    message: `${action.hint}\n\n${t('hosts.system.prune.cannotUndo')}`,
+    confirmLabel: t('hosts.system.prune.confirmLabel', { target: action.target }),
   })
   if (!ok) return
   pruning.value = action.kind
   try {
     const output = await api.pruneSystem(props.hostId, action.kind)
-    pruneTitle.value = `Prune ${action.label.toLowerCase()}`
-    pruneOutput.value = output || 'Completed with no output.'
-    ui.toast(`Prune ${action.label.toLowerCase()} finished`, 'success')
+    pruneTitle.value = t('hosts.system.prune.successTitle', { target: action.target })
+    pruneOutput.value = output || t('hosts.system.prune.noOutput')
+    ui.toast(t('hosts.system.prune.finished', { target: action.target }), 'success')
     await load()
     emit('refreshed')
   } catch (e: unknown) {
     const message = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
-    pruneTitle.value = `Prune ${action.label.toLowerCase()} failed`
+    pruneTitle.value = t('hosts.system.prune.failedTitle', { target: action.target })
     pruneOutput.value = message
     ui.toast(message, 'error')
   } finally {
@@ -387,12 +432,12 @@ onMounted(load)
   <div class="space-y-3">
     <div class="glass-soft flex flex-wrap items-center gap-2 p-3">
       <div class="min-w-0 flex-1">
-        <p class="text-sm font-bold text-white">System &amp; maintenance</p>
-        <p class="text-[11.5px] text-slate-400">Reclaim disk space and inspect the Docker daemon.</p>
+        <p class="text-sm font-bold text-white">{{ t('hosts.system.title') }}</p>
+        <p class="text-[11.5px] text-slate-400">{{ t('hosts.system.subtitle') }}</p>
       </div>
       <button class="btn btn-sm" type="button" @click="load">
         <MdiIcon :path="mdiRefresh" :size="15" :class="{ spin: loading }" />
-        Refresh
+        {{ t('common.actions.refresh') }}
       </button>
     </div>
 
@@ -408,26 +453,26 @@ onMounted(load)
             <MdiIcon :path="mdiHarddisk" :size="20" />
           </div>
           <div class="min-w-0 flex-1">
-            <h2 class="text-sm font-bold text-white">Disk usage</h2>
-            <p class="text-[11.5px] text-slate-400">Docker objects footprint and reclaimable space.</p>
+            <h2 class="text-sm font-bold text-white">{{ t('hosts.system.disk.title') }}</h2>
+            <p class="text-[11.5px] text-slate-400">{{ t('hosts.system.disk.subtitle') }}</p>
           </div>
           <div v-if="diskSlices.length > 0" class="flex items-center gap-3 text-[10.5px] text-slate-400">
             <span class="flex items-center gap-1.5">
               <span class="h-2 w-2 rounded-full bg-sky-400" />
-              In use
+              {{ t('hosts.system.disk.inUse') }}
             </span>
             <span class="flex items-center gap-1.5">
               <span class="h-2 w-2 rounded-full bg-emerald-400" />
-              Reclaimable
+              {{ t('hosts.system.disk.reclaimable') }}
             </span>
           </div>
         </header>
         <div v-if="loading && !stats" class="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
           <MdiIcon :path="mdiRefresh" :size="16" class="spin" />
-          Reading disk usage…
+          {{ t('hosts.system.disk.loading') }}
         </div>
         <div v-else-if="diskViewRows.length === 0" class="glass-inset px-3 py-6 text-center text-xs text-slate-400">
-          No disk usage data reported.
+          {{ t('hosts.system.disk.empty') }}
         </div>
         <div v-else class="space-y-2.5">
           <!-- Aggregate disk footprint donut -->
@@ -437,10 +482,10 @@ onMounted(load)
                 viewBox="0 0 64 64"
                 class="h-16 w-16"
                 role="img"
-                :aria-label="`Docker disk footprint ${diskSummary.totalText}`"
+                :aria-label="t('hosts.system.disk.footprint', { total: diskSummary.totalText })"
               >
-                <title>Docker disk footprint {{ diskSummary.totalText }}</title>
-                <circle cx="32" cy="32" r="25" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="8" />
+                <title>{{ t('hosts.system.disk.footprint', { total: diskSummary.totalText }) }}</title>
+                <circle cx="32" cy="32" r="25" fill="none" style="stroke: var(--chart-track)" stroke-width="8" />
                 <g transform="rotate(-90 32 32)">
                   <circle
                     v-for="slice in diskSlices"
@@ -464,11 +509,11 @@ onMounted(load)
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-baseline gap-x-2">
                 <p class="text-base font-extrabold tracking-tight text-white">{{ diskSummary.totalText }}</p>
-                <p class="text-[11.5px] text-slate-400">total Docker footprint</p>
+                <p class="text-[11.5px] text-slate-400">{{ t('hosts.system.disk.totalFootprint') }}</p>
               </div>
               <p class="mt-0.5 text-[11.5px] text-slate-400">
                 <span class="font-semibold text-emerald-300">{{ diskSummary.reclaimableText }}</span>
-                reclaimable ({{ diskSummary.reclaimLabel }})
+                {{ t('hosts.system.disk.reclaimableSuffix', { percent: diskSummary.reclaimLabel }) }}
               </p>
               <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                 <span
@@ -488,7 +533,7 @@ onMounted(load)
           <div v-for="row in diskViewRows" :key="row.key" class="data-row data-row-tight">
             <svg class="h-10 w-10 flex-none" viewBox="0 0 42 42" role="img" :aria-label="row.chart.tooltip">
               <title>{{ row.chart.tooltip }}</title>
-              <circle cx="21" cy="21" r="15.5" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="5" />
+              <circle cx="21" cy="21" r="15.5" fill="none" style="stroke: var(--chart-track)" stroke-width="5" />
               <g transform="rotate(-90 21 21)">
                 <circle
                   v-if="row.chart.inUsePercent > 0"
@@ -521,7 +566,7 @@ onMounted(load)
                 dominant-baseline="central"
                 font-size="8.5"
                 font-weight="700"
-                fill="#e2e8f0"
+                style="fill: var(--chart-text)"
               >
                 {{ row.chart.centerLabel }}
               </text>
@@ -530,10 +575,10 @@ onMounted(load)
               {{ row.type || '—' }}
             </span>
             <span class="min-w-0 flex-1 text-[11.5px] text-slate-400">
-              {{ row.totalCount }} total · {{ row.active }} active
+              {{ t('hosts.system.disk.rowCounts', { total: row.totalCount, active: row.active }) }}
             </span>
             <span class="pill pill-sm">{{ row.sizeText || '—' }}</span>
-            <span class="pill pill-success pill-sm">{{ row.reclaimableText || '0B' }} free</span>
+            <span class="pill pill-success pill-sm">{{ t('hosts.system.disk.rowFree', { size: row.reclaimableText || '0B' }) }}</span>
           </div>
         </div>
       </section>
@@ -544,11 +589,11 @@ onMounted(load)
           <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300">
             <MdiIcon :path="mdiDatabaseOutline" :size="20" />
           </div>
-          <h2 class="text-sm font-bold text-white">Daemon information</h2>
+          <h2 class="text-sm font-bold text-white">{{ t('hosts.system.daemon.title') }}</h2>
         </header>
         <div v-if="loading && !stats" class="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
           <MdiIcon :path="mdiRefresh" :size="16" class="spin" />
-          Loading daemon info…
+          {{ t('hosts.system.daemon.loading') }}
         </div>
         <dl v-else class="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
           <div v-for="pair in infoPairs" :key="pair.label" class="glass-inset px-3 py-2">
@@ -568,15 +613,15 @@ onMounted(load)
           <MdiIcon :path="mdiBroom" :size="20" />
         </div>
         <div>
-          <h2 class="text-sm font-bold text-white">Prune unused resources</h2>
-          <p class="text-[11.5px] text-slate-400">Destructive cleanup commands run directly on the host.</p>
+          <h2 class="text-sm font-bold text-white">{{ t('hosts.system.prune.title') }}</h2>
+          <p class="text-[11.5px] text-slate-400">{{ t('hosts.system.prune.subtitle') }}</p>
         </div>
       </header>
       <div class="grid grid-cols-2 gap-2 md:grid-cols-3">
         <button
           v-for="action in pruneActions"
           :key="action.kind"
-          class="glass-inset flex flex-col items-start gap-1 px-3.5 py-3 text-left transition hover:border-amber-400/30 hover:bg-amber-400/[0.06]"
+          class="glass-inset flex flex-col items-start gap-1 px-3.5 py-3 text-start transition hover:border-amber-400/30 hover:bg-amber-400/[0.06]"
           type="button"
           :disabled="pruning !== ''"
           @click="prune(action)"
@@ -598,9 +643,11 @@ onMounted(load)
     <section v-if="pruneOutput" class="glass-soft p-4">
       <div class="mb-2 flex items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-white">{{ pruneTitle }}</h2>
-        <button class="btn btn-ghost btn-sm" type="button" @click="pruneOutput = ''">Dismiss</button>
+        <button class="btn btn-ghost btn-sm" type="button" @click="pruneOutput = ''">
+          {{ t('hosts.system.prune.dismiss') }}
+        </button>
       </div>
-      <pre class="code-surface mono scroll-area max-h-56 overflow-auto whitespace-pre-wrap p-3.5 text-[11.5px] text-slate-300">{{ pruneOutput }}</pre>
+      <pre class="code-surface mono scroll-area max-h-56 overflow-auto whitespace-pre-wrap p-3.5 text-[11.5px] text-slate-300" dir="ltr">{{ pruneOutput }}</pre>
     </section>
   </div>
 </template>

@@ -8,9 +8,10 @@
 //! @module deploy
 //! @author Eng.Adel
 //! @since 2026-12-30
-//! @lastModified 2026-12-31T02:00:47Z
+//! @lastModified 2027-01-01T10:21:19Z
 //!
 //! @changelog
+//!   - 2027-01-01T10:21:19Z | by AI Agent | Normalized the dark and light theme key when saving application settings
 //!   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
 //!   - 2026-12-30T20:52:00Z | by Eng.Adel Agent | Added optional sync flag to get_project_status and only pass --env-file for stacks with env content
 //!   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added project/env/stack CRUD, streaming compose deploy runner, service controls, status and logs commands
@@ -1340,6 +1341,8 @@ pub fn save_settings(state: State<'_, AppState>, settings: AppSettings) -> Resul
         return Err(AppError::Message("Base directory is required".into()));
     }
     let accents = ["cyan", "violet", "emerald", "amber", "rose"];
+    let themes = ["dark", "light"];
+    let languages = ["en", "ar"];
     let normalized = AppSettings {
         base_dir: base_dir.to_string(),
         poll_interval: settings.poll_interval.clamp(1000, 60_000),
@@ -1347,6 +1350,16 @@ pub fn save_settings(state: State<'_, AppState>, settings: AppSettings) -> Resul
             settings.accent
         } else {
             "cyan".to_string()
+        },
+        theme: if themes.contains(&settings.theme.as_str()) {
+            settings.theme
+        } else {
+            "dark".to_string()
+        },
+        language: if languages.contains(&settings.language.as_str()) {
+            settings.language
+        } else {
+            "en".to_string()
         },
         log_lines: settings.log_lines.clamp(50, 5000),
         confirm_destructive: settings.confirm_destructive,

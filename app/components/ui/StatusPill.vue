@@ -8,13 +8,17 @@
  * @module components/ui/StatusPill
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:00:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized known state labels through the i18n catalog while keeping custom labels verbatim
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Created status pill component for container, service and deployment states
  */
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { stateTone } from '@/lib/format'
+
+const { t, te } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -42,11 +46,16 @@ const pillClass = computed<string>(() => {
 })
 
 /**
- * Returns the visible label, falling back to the raw state.
+ * Returns the visible label, translating known states and falling back to the raw state.
  *
  * @returns {string} Display text.
  */
-const text = computed<string>(() => props.label || props.state || 'unknown')
+const text = computed<string>(() => {
+  if (props.label) return props.label
+  if (!props.state) return t('common.statusPill.unknown')
+  const key = `common.status.${props.state.toLowerCase()}`
+  return te(key) ? t(key) : props.state
+})
 </script>
 
 <template>

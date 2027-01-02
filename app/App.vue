@@ -11,9 +11,11 @@
  * @module App
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Added type-to-confirm text input to the global confirm dialog and disabled confirmation until the required element name matches
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized shell navigation, tabs, boot and lock states, toasts and confirm actions, translated live tab titles and added RTL-safe logical layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Mounted the unsaved-changes prompt, guarded tab activation/closing, app lock and window close, and kept the active tab in sync with successful navigation
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:28:52Z | by AI Agent | Replaced the Docker-branded shell mark with the custom DeployDev app icon on the boot splash and sidebar
@@ -22,7 +24,8 @@
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded host availability polling against overlapping cycles when a probe outlasts the poll interval
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created app shell with sidebar, MDI tab bar, toasts, confirm dialog and host polling
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
   mdiAlertCircle,
@@ -55,18 +58,38 @@ const app = useAppStore()
 const ui = useUiStore()
 const workspace = useWorkspaceStore()
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /** Primary sidebar navigation entries. */
 const navItems = [
-  { label: 'Dashboard', to: '/', icon: mdiViewDashboardOutline, match: /^\/$/ },
-  { label: 'Hosts', to: '/hosts', icon: mdiServer, match: /^\/hosts/ },
-  { label: 'Projects', to: '/projects', icon: mdiLayersOutline, match: /^\/projects/ },
-  { label: 'Settings', to: '/settings', icon: mdiCogOutline, match: /^\/settings/ },
+  { labelKey: 'common.nav.dashboard', to: '/', icon: mdiViewDashboardOutline, match: /^\/$/ },
+  { labelKey: 'common.nav.hosts', to: '/hosts', icon: mdiServer, match: /^\/hosts/ },
+  { labelKey: 'common.nav.projects', to: '/projects', icon: mdiLayersOutline, match: /^\/projects/ },
+  { labelKey: 'common.nav.settings', to: '/settings', icon: mdiCogOutline, match: /^\/settings/ },
 ]
 
 /** Summary of online hosts for the sidebar status footer. */
 const onlineCount = computed(() =>
   app.hosts.filter((h) => app.summaries[h.id]?.online).length,
+)
+
+/** Text typed into the confirm dialog's type-to-confirm field. */
+const confirmInput = ref('')
+/** Reference to the type-to-confirm input for focusing when the dialog opens. */
+const confirmInputEl = ref<HTMLInputElement | null>(null)
+/** Whether the typed text satisfies the current confirmation requirement. */
+const confirmMatches = computed(
+  () => !ui.confirmState.requireText || confirmInput.value === ui.confirmState.requireText,
+)
+
+watch(
+  () => ui.confirmState.open,
+  (open) => {
+    confirmInput.value = ''
+    if (open && ui.confirmState.requireText) {
+      void nextTick(() => confirmInputEl.value?.focus())
+    }
+  },
 )
 
 /** Error shown when the initial lock state probe fails. */
@@ -235,6 +258,16 @@ function toastColor(tone: string): string {
 }
 
 /**
+ * Resolves a workspace tab's visible label in the active language.
+ *
+ * @param {{ title: string; titleKey?: string }} tab - Open tab descriptor.
+ * @returns {string} Translated key label or the stored dynamic title.
+ */
+function tabLabel(tab: { title: string; titleKey?: string }): string {
+  return tab.titleKey ? t(tab.titleKey) : tab.title
+}
+
+/**
  * Synchronizes the workspace tab and title when the route changes.
  *
  * @param {string} path - New route path.
@@ -243,14 +276,15 @@ function toastColor(tone: string): string {
 function syncRoute(path: string): void {
   workspace.setActive(path)
   const name = route.name
-  if ((name === 'host' || name === 'project') && workspace.tabs.some((t) => t.path === path)) {
+  if ((name === 'host' || name === 'project') && workspace.tabs.some((tab) => tab.path === path)) {
     return
   }
   const meta = route.meta
-  if (typeof meta.title === 'string' && typeof meta.icon === 'string') {
+  if (typeof meta.titleKey === 'string' && typeof meta.icon === 'string') {
     workspace.open({
       path,
-      title: meta.title,
+      title: '',
+      titleKey: meta.titleKey,
       icon: meta.icon as string,
       closable: meta.closable !== false,
     })
@@ -319,7 +353,7 @@ async function loadSettingsSafe(notify: boolean): Promise<void> {
   try {
     await app.loadSettings()
   } catch (e: unknown) {
-    if (notify) ui.toast(`Could not load settings: ${String(e)}`, 'error')
+    if (notify) ui.toast(t('common.shell.couldNotLoadSettings', { error: String(e) }), 'error')
   }
 }
 
@@ -336,7 +370,7 @@ async function bootWorkspace(): Promise<void> {
   try {
     await Promise.all([app.loadHosts(), app.loadProjects(), app.loadRecent()])
   } catch (e: unknown) {
-    ui.toast(`Startup refresh failed: ${String(e)}`, 'error')
+    ui.toast(t('common.shell.startupRefreshFailed', { error: String(e) }), 'error')
   }
   syncRoute(route.path)
   void app.refreshSummaries()
@@ -423,11 +457,11 @@ onBeforeUnmount(() => {
       <div class="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-400/25 bg-rose-400/10 text-rose-300">
         <MdiIcon :path="mdiAlertCircle" :size="24" />
       </div>
-      <h1 class="mt-4 text-xl font-extrabold tracking-tight text-white">Could not start DeployDev</h1>
+      <h1 class="mt-4 text-xl font-extrabold tracking-tight text-white">{{ t('common.shell.couldNotStart') }}</h1>
       <p class="mt-2 break-words text-sm leading-relaxed text-slate-400">{{ bootError }}</p>
       <button class="btn btn-primary mt-5" type="button" @click="initLock">
         <MdiIcon :path="mdiRefresh" :size="16" />
-        Retry
+        {{ t('common.actions.retry') }}
       </button>
     </section>
   </div>
@@ -441,8 +475,8 @@ onBeforeUnmount(() => {
         class="h-14 w-14 flex-none rounded-2xl"
         style="box-shadow: 0 12px 30px -10px var(--accent)"
       />
-      <p class="mt-4 text-base font-extrabold tracking-tight text-white">Starting DeployDev</p>
-      <p class="mt-1 text-xs text-slate-400">Checking app lock and preparing your workspace…</p>
+      <p class="mt-4 text-base font-extrabold tracking-tight text-white">{{ t('common.shell.starting') }}</p>
+      <p class="mt-1 text-xs text-slate-400">{{ t('common.shell.checkingLock') }}</p>
       <MdiIcon :path="mdiLoading" :size="20" class="spin accent-text mt-5" />
     </section>
   </div>
@@ -478,7 +512,7 @@ onBeforeUnmount(() => {
           <div class="min-w-0">
             <p class="truncate text-[15px] font-extrabold tracking-tight text-white">DeployDev</p>
             <p class="truncate text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Deploy workspace
+              {{ t('common.shell.tagline') }}
             </p>
           </div>
         </div>
@@ -487,13 +521,13 @@ onBeforeUnmount(() => {
           <button
             v-for="item in navItems"
             :key="item.to"
-            class="nav-item w-full text-left"
+            class="nav-item w-full text-start"
             :class="{ 'nav-item-active': isActive(item.match) }"
             type="button"
             @click="go(item.to)"
           >
             <MdiIcon :path="item.icon" :size="20" class="nav-icon text-slate-400" />
-            <span class="flex-1">{{ item.label }}</span>
+            <span class="flex-1">{{ t(item.labelKey) }}</span>
             <span
               v-if="item.to === '/hosts' && app.hosts.length"
               class="rounded-full bg-white/8 px-2 py-0.5 text-[10.5px] font-bold text-slate-400"
@@ -513,7 +547,7 @@ onBeforeUnmount(() => {
 
         <button class="btn btn-primary w-full" type="button" @click="openQuickProject">
           <MdiIcon :path="mdiPlus" :size="18" />
-          New project
+          {{ t('common.shell.newProject') }}
         </button>
 
         <div class="mt-auto space-y-2">
@@ -529,7 +563,7 @@ onBeforeUnmount(() => {
               :size="16"
               :class="{ spin: locking }"
             />
-            {{ locking ? 'Locking…' : 'Lock app' }}
+            {{ locking ? t('common.shell.locking') : t('common.shell.lockApp') }}
           </button>
           <div class="glass-inset px-3 py-2.5">
             <div class="flex items-center gap-2 text-xs font-semibold text-slate-300">
@@ -540,21 +574,21 @@ onBeforeUnmount(() => {
                   boxShadow: onlineCount > 0 ? '0 0 10px #34d399' : 'none',
                 }"
               />
-              {{ onlineCount }} / {{ app.hosts.length }} host{{ app.hosts.length === 1 ? '' : 's' }} online
+              {{ t('common.shell.hostsOnline', { online: onlineCount, total: app.hosts.length }) }}
             </div>
             <p class="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Local &amp; SSH Docker engines with encrypted credentials.
+              {{ t('common.shell.engineNote') }}
             </p>
           </div>
           <p class="px-1 text-center text-[10px] font-medium tracking-wide text-slate-600">
-            DeployDev v1.0 · Eng.Adel
+            {{ t('common.shell.version') }}
           </p>
         </div>
       </div>
     </aside>
 
     <!-- Main workspace -->
-    <div class="relative z-10 flex min-w-0 flex-1 flex-col gap-3 py-4 pr-4">
+    <div class="relative z-10 flex min-w-0 flex-1 flex-col gap-3 py-4 pe-4">
       <!-- MDI tab bar -->
       <header class="glass flex h-[52px] flex-none items-center gap-2 px-3">
         <div class="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
@@ -569,12 +603,12 @@ onBeforeUnmount(() => {
             @auxclick.middle="tab.closable && closeTab(tab.path)"
           >
             <MdiIcon :path="tab.icon" :size="16" class="doc-tab-icon flex-none text-slate-500" />
-            <span class="truncate">{{ tab.title }}</span>
+            <span class="truncate">{{ tabLabel(tab) }}</span>
             <button
               v-if="tab.closable"
               class="flex h-5 w-5 flex-none items-center justify-center rounded-md text-slate-500 transition hover:bg-white/10 hover:text-white"
               type="button"
-              title="Close tab"
+              :title="t('common.shell.closeTab')"
               @click.stop="closeTab(tab.path)"
             >
               <MdiIcon :path="mdiClose" :size="13" />
@@ -586,15 +620,15 @@ onBeforeUnmount(() => {
             v-if="workspace.tabs.length > 1 && route.name !== 'dashboard'"
             class="btn btn-ghost btn-sm"
             type="button"
-            title="Close other tabs"
+            :title="t('common.shell.closeOthers')"
             @click="isolateTab(route.path)"
           >
-            Close others
+            {{ t('common.shell.closeOthers') }}
           </button>
           <button
             class="btn btn-ghost btn-icon btn-sm"
             type="button"
-            title="Refresh data"
+            :title="t('common.shell.refreshData')"
             @click="app.refreshSummaries(); app.loadProjects(); app.loadHosts(); app.loadRecent()"
           >
             <MdiIcon :path="mdiRefresh" :size="15" />
@@ -603,7 +637,7 @@ onBeforeUnmount(() => {
       </header>
 
       <!-- View outlet -->
-      <main class="scroll-area min-h-0 flex-1 pr-0.5">
+      <main class="scroll-area min-h-0 flex-1 pe-0.5">
         <router-view v-slot="{ Component, route: current }">
           <transition name="view" mode="out-in">
             <component :is="Component" :key="current.path" />
@@ -614,7 +648,7 @@ onBeforeUnmount(() => {
 
     <!-- Toasts -->
     <Teleport to="body">
-      <div class="pointer-events-none fixed right-5 top-5 z-[100] flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
+      <div class="pointer-events-none fixed end-5 top-5 z-[100] flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
         <TransitionGroup name="view">
           <div
             v-for="toast in ui.toasts"
@@ -632,7 +666,7 @@ onBeforeUnmount(() => {
               {{ toast.message }}
             </p>
             <button
-              class="btn btn-ghost btn-icon btn-sm -mr-1 -mt-1"
+              class="btn btn-ghost btn-icon btn-sm -me-1 -mt-1"
               type="button"
               @click="ui.dismissToast(toast.id)"
             >
@@ -654,12 +688,30 @@ onBeforeUnmount(() => {
       <p class="whitespace-pre-line text-sm leading-relaxed text-slate-300">
         {{ ui.confirmState.message }}
       </p>
+      <div v-if="ui.confirmState.requireText" class="mt-4 space-y-1.5">
+        <label class="label" for="confirm-require-text">
+          {{ t('common.confirm.typeToConfirm', { name: ui.confirmState.requireText }) }}
+        </label>
+        <input
+          id="confirm-require-text"
+          ref="confirmInputEl"
+          v-model="confirmInput"
+          class="input"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="t('common.confirm.typeToConfirmPlaceholder', { name: ui.confirmState.requireText })"
+          :dir="'auto'"
+          @keydown.enter.prevent="confirmMatches && ui.answerConfirm(true)"
+        />
+      </div>
       <template #footer>
-        <button class="btn" type="button" @click="ui.answerConfirm(false)">Cancel</button>
+        <button class="btn" type="button" @click="ui.answerConfirm(false)">{{ t('common.actions.cancel') }}</button>
         <button
           class="btn"
           :class="ui.confirmState.danger ? 'btn-danger' : 'btn-primary'"
           type="button"
+          :disabled="!confirmMatches"
           @click="ui.answerConfirm(true)"
         >
           {{ ui.confirmState.confirmLabel }}

@@ -13,9 +13,10 @@
  * @module components/hosts/ContainersPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T02:00:47Z
+ * @lastModified 2027-01-01T11:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the stack name before deleting a managed stack record
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-30T22:32:46Z | by Eng.Adel Agent | Guarded container stats polling against overlap and skipped it while the host summary is offline
  *   - 2026-12-30T21:23:56Z | by Eng.Adel Agent | Added container exec CLI button and wired the exec console modal into the containers panel
@@ -693,6 +694,7 @@ async function removeStack(stack: StackInfo): Promise<void> {
     title: `Delete managed stack “${stack.name}”?`,
     message: 'This removes the saved stack definition from DeployDev. Running containers on the host are not stopped.',
     confirmLabel: 'Delete stack record',
+    requireText: stack.name,
   })
   if (!ok) return
   try {

@@ -10,14 +10,16 @@
  * @module components/AppLockCard
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized app lock card labels, validation errors and toasts, and switched password controls to logical padding and positioning
  *   - 2026-12-31T07:42:00Z | by AI Agent | Prompted to save or stay before locking the app while edits are unsaved
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Created app lock settings card with enable, change password, lock now and disable flows
  */
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiAlertCircle,
   mdiEye,
@@ -38,6 +40,7 @@ type PanelMode = 'idle' | 'change' | 'disable'
 const app = useAppStore()
 const ui = useUiStore()
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /** Which enabled-state form is visible. */
 const mode = ref<PanelMode>('idle')
@@ -115,9 +118,9 @@ function openPanel(next: 'change' | 'disable'): void {
  */
 function validateNewPair(): string {
   const length = [...newPassword.value].length
-  if (length < 8) return 'Password must be at least 8 characters'
-  if (length > 128) return 'Password must be at most 128 characters'
-  if (newPassword.value !== confirmPassword.value) return 'Passwords do not match'
+  if (length < 8) return t('settings.lock.validationTooShort')
+  if (length > 128) return t('settings.lock.validationTooLong')
+  if (newPassword.value !== confirmPassword.value) return t('settings.lock.validationMismatch')
   return ''
 }
 
@@ -150,7 +153,7 @@ async function enable(): Promise<void> {
   try {
     await app.enableAppLock(newPassword.value)
     clearForm()
-    ui.toast('App lock enabled. DeployDev will ask for this password on startup.', 'success')
+    ui.toast(t('settings.lock.enabledToast'), 'success')
   } catch (e: unknown) {
     reportFailure(e)
   } finally {
@@ -166,7 +169,7 @@ async function enable(): Promise<void> {
 async function changePassword(): Promise<void> {
   if (busy.value) return
   if (!currentPassword.value) {
-    error.value = 'Enter your current password'
+    error.value = t('settings.lock.currentRequired')
     return
   }
   const validation = validateNewPair()
@@ -175,7 +178,7 @@ async function changePassword(): Promise<void> {
     return
   }
   if (currentPassword.value === newPassword.value) {
-    error.value = 'New password must be different from the current password'
+    error.value = t('settings.lock.sameAsCurrent')
     return
   }
   busy.value = true
@@ -183,7 +186,7 @@ async function changePassword(): Promise<void> {
   try {
     await app.changeAppLockPassword(currentPassword.value, newPassword.value)
     closePanel()
-    ui.toast('App password updated', 'success')
+    ui.toast(t('settings.lock.passwordUpdatedToast'), 'success')
   } catch (e: unknown) {
     reportFailure(e)
   } finally {
@@ -199,7 +202,7 @@ async function changePassword(): Promise<void> {
 async function disable(): Promise<void> {
   if (busy.value) return
   if (!currentPassword.value) {
-    error.value = 'Enter your current password'
+    error.value = t('settings.lock.currentRequired')
     return
   }
   busy.value = true
@@ -207,7 +210,7 @@ async function disable(): Promise<void> {
   try {
     await app.disableAppLock(currentPassword.value)
     closePanel()
-    ui.toast('App lock disabled and the stored password was removed', 'success')
+    ui.toast(t('settings.lock.disabledToast'), 'success')
   } catch (e: unknown) {
     reportFailure(e)
   } finally {
@@ -243,14 +246,14 @@ async function lockNow(): Promise<void> {
         <MdiIcon :path="mdiLockOutline" :size="20" />
       </div>
       <div class="min-w-0 flex-1">
-        <h2 class="text-sm font-bold text-white">App lock</h2>
+        <h2 class="text-sm font-bold text-white">{{ t('settings.lock.title') }}</h2>
         <p class="text-[11.5px] text-slate-400">
-          Require your password before DeployDev opens on this computer.
+          {{ t('settings.lock.subtitle') }}
         </p>
       </div>
       <span class="pill" :class="enabled ? 'pill-success' : ''">
         <MdiIcon :path="enabled ? mdiShieldLockOutline : mdiLockOpenOutline" :size="12" />
-        {{ enabled ? 'Enabled' : 'Off' }}
+        {{ enabled ? t('settings.lock.enabled') : t('settings.lock.off') }}
       </span>
     </header>
 
@@ -258,22 +261,22 @@ async function lockNow(): Promise<void> {
     <form v-if="!enabled" class="space-y-4" @submit.prevent="enable">
       <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
-          <label class="label" for="app-lock-new">New app password</label>
+          <label class="label" for="app-lock-new">{{ t('settings.lock.newPasswordLabel') }}</label>
           <div class="relative">
             <input
               id="app-lock-new"
               v-model="newPassword"
-              class="input pr-12"
+              class="input pe-12"
               :type="showNew ? 'text' : 'password'"
               autocomplete="new-password"
               maxlength="128"
-              placeholder="At least 8 characters"
+              :placeholder="t('settings.lock.newPasswordPlaceholder')"
               :disabled="busy"
             />
             <button
-              class="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2"
+              class="btn btn-ghost btn-icon btn-sm absolute end-1.5 top-1/2 -translate-y-1/2"
               type="button"
-              :title="showNew ? 'Hide password' : 'Show password'"
+              :title="showNew ? t('settings.lock.hidePassword') : t('settings.lock.showPassword')"
               :disabled="busy"
               @click="showNew = !showNew"
             >
@@ -282,22 +285,22 @@ async function lockNow(): Promise<void> {
           </div>
         </div>
         <div>
-          <label class="label" for="app-lock-confirm">Confirm password</label>
+          <label class="label" for="app-lock-confirm">{{ t('settings.lock.confirmPasswordLabel') }}</label>
           <div class="relative">
             <input
               id="app-lock-confirm"
               v-model="confirmPassword"
-              class="input pr-12"
+              class="input pe-12"
               :type="showConfirm ? 'text' : 'password'"
               autocomplete="new-password"
               maxlength="128"
-              placeholder="Repeat the password"
+              :placeholder="t('settings.lock.confirmPasswordPlaceholder')"
               :disabled="busy"
             />
             <button
-              class="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2"
+              class="btn btn-ghost btn-icon btn-sm absolute end-1.5 top-1/2 -translate-y-1/2"
               type="button"
-              :title="showConfirm ? 'Hide password' : 'Show password'"
+              :title="showConfirm ? t('settings.lock.hidePassword') : t('settings.lock.showPassword')"
               :disabled="busy"
               @click="showConfirm = !showConfirm"
             >
@@ -308,8 +311,7 @@ async function lockNow(): Promise<void> {
       </div>
 
       <p class="field-hint">
-        Use 8 to 128 characters. The password is hashed with Argon2 and stored in the local database; the plain password is
-        never saved or shown again. DeployDev will lock on startup and whenever you choose Lock app.
+        {{ t('settings.lock.hint') }}
       </p>
 
       <div
@@ -324,9 +326,9 @@ async function lockNow(): Promise<void> {
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-primary" type="submit" :disabled="busy">
           <MdiIcon :path="mdiShieldLockOutline" :size="16" />
-          {{ busy ? 'Enabling…' : 'Enable app lock' }}
+          {{ busy ? t('settings.lock.enabling') : t('settings.lock.enable') }}
         </button>
-        <span class="field-hint mt-0!">The current session stays unlocked after enabling.</span>
+        <span class="field-hint mt-0!">{{ t('settings.lock.sessionNote') }}</span>
       </div>
     </form>
 
@@ -337,25 +339,25 @@ async function lockNow(): Promise<void> {
           <MdiIcon :path="mdiLockOutline" :size="18" />
         </div>
         <div class="min-w-0 flex-1">
-          <p class="text-[13px] font-bold text-white">Password protection is active</p>
+          <p class="text-[13px] font-bold text-white">{{ t('settings.lock.activeTitle') }}</p>
           <p class="mt-0.5 text-[11.5px] leading-relaxed text-slate-400">
-            DeployDev starts locked and unloads workspace data until you enter the password.
+            {{ t('settings.lock.activeText') }}
           </p>
         </div>
         <button class="btn btn-primary btn-sm" type="button" :disabled="busy" @click="lockNow">
           <MdiIcon :path="mdiLockOutline" :size="15" />
-          Lock now
+          {{ t('settings.lock.lockNow') }}
         </button>
       </div>
 
       <div v-if="mode === 'idle'" class="flex flex-wrap gap-2">
         <button class="btn btn-sm" type="button" :disabled="busy" @click="openPanel('change')">
           <MdiIcon :path="mdiLockReset" :size="15" />
-          Change password
+          {{ t('settings.lock.changePassword') }}
         </button>
         <button class="btn btn-sm btn-danger-ghost" type="button" :disabled="busy" @click="openPanel('disable')">
           <MdiIcon :path="mdiLockOpenOutline" :size="15" />
-          Disable app lock
+          {{ t('settings.lock.disable') }}
         </button>
       </div>
 
@@ -367,26 +369,26 @@ async function lockNow(): Promise<void> {
       >
         <div class="flex items-center gap-2">
           <MdiIcon :path="mdiLockReset" :size="16" class="accent-text" />
-          <h3 class="text-[13px] font-bold text-white">Change app password</h3>
+          <h3 class="text-[13px] font-bold text-white">{{ t('settings.lock.changeTitle') }}</h3>
         </div>
 
         <div>
-          <label class="label" for="app-lock-current-change">Current password</label>
+          <label class="label" for="app-lock-current-change">{{ t('settings.lock.currentPasswordLabel') }}</label>
           <div class="relative">
             <input
               id="app-lock-current-change"
               v-model="currentPassword"
-              class="input pr-12"
+              class="input pe-12"
               :type="showCurrent ? 'text' : 'password'"
               autocomplete="current-password"
               maxlength="128"
-              placeholder="Verify your current password"
+              :placeholder="t('settings.lock.currentPasswordPlaceholder')"
               :disabled="busy"
             />
             <button
-              class="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2"
+              class="btn btn-ghost btn-icon btn-sm absolute end-1.5 top-1/2 -translate-y-1/2"
               type="button"
-              :title="showCurrent ? 'Hide password' : 'Show password'"
+              :title="showCurrent ? t('settings.lock.hidePassword') : t('settings.lock.showPassword')"
               :disabled="busy"
               @click="showCurrent = !showCurrent"
             >
@@ -397,22 +399,22 @@ async function lockNow(): Promise<void> {
 
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
-            <label class="label" for="app-lock-new-change">New password</label>
+            <label class="label" for="app-lock-new-change">{{ t('settings.lock.newPasswordTitle') }}</label>
             <div class="relative">
               <input
                 id="app-lock-new-change"
                 v-model="newPassword"
-                class="input pr-12"
+                class="input pe-12"
                 :type="showNew ? 'text' : 'password'"
                 autocomplete="new-password"
                 maxlength="128"
-                placeholder="At least 8 characters"
+                :placeholder="t('settings.lock.newPasswordPlaceholder')"
                 :disabled="busy"
               />
               <button
-                class="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2"
+                class="btn btn-ghost btn-icon btn-sm absolute end-1.5 top-1/2 -translate-y-1/2"
                 type="button"
-                :title="showNew ? 'Hide password' : 'Show password'"
+                :title="showNew ? t('settings.lock.hidePassword') : t('settings.lock.showPassword')"
                 :disabled="busy"
                 @click="showNew = !showNew"
               >
@@ -421,22 +423,22 @@ async function lockNow(): Promise<void> {
             </div>
           </div>
           <div>
-            <label class="label" for="app-lock-confirm-change">Confirm new password</label>
+            <label class="label" for="app-lock-confirm-change">{{ t('settings.lock.confirmNewPasswordLabel') }}</label>
             <div class="relative">
               <input
                 id="app-lock-confirm-change"
                 v-model="confirmPassword"
-                class="input pr-12"
+                class="input pe-12"
                 :type="showConfirm ? 'text' : 'password'"
                 autocomplete="new-password"
                 maxlength="128"
-                placeholder="Repeat the new password"
+                :placeholder="t('settings.lock.repeatNewPasswordPlaceholder')"
                 :disabled="busy"
               />
               <button
-                class="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2"
+                class="btn btn-ghost btn-icon btn-sm absolute end-1.5 top-1/2 -translate-y-1/2"
                 type="button"
-                :title="showConfirm ? 'Hide password' : 'Show password'"
+                :title="showConfirm ? t('settings.lock.hidePassword') : t('settings.lock.showPassword')"
                 :disabled="busy"
                 @click="showConfirm = !showConfirm"
               >
@@ -456,9 +458,9 @@ async function lockNow(): Promise<void> {
         </div>
 
         <div class="flex flex-wrap justify-end gap-2">
-          <button class="btn btn-sm" type="button" :disabled="busy" @click="closePanel">Cancel</button>
+          <button class="btn btn-sm" type="button" :disabled="busy" @click="closePanel">{{ t('common.actions.cancel') }}</button>
           <button class="btn btn-primary btn-sm" type="submit" :disabled="busy">
-            {{ busy ? 'Updating…' : 'Update password' }}
+            {{ busy ? t('settings.lock.updating') : t('settings.lock.updatePassword') }}
           </button>
         </div>
       </form>
@@ -467,29 +469,29 @@ async function lockNow(): Promise<void> {
       <form v-else class="glass-inset space-y-3 p-4" @submit.prevent="disable">
         <div class="flex items-center gap-2">
           <MdiIcon :path="mdiLockOpenOutline" :size="16" class="text-rose-300" />
-          <h3 class="text-[13px] font-bold text-white">Disable app lock</h3>
+          <h3 class="text-[13px] font-bold text-white">{{ t('settings.lock.disableTitle') }}</h3>
         </div>
         <p class="text-[12px] leading-relaxed text-slate-400">
-          Disabling removes the stored password. DeployDev will open without asking for one until app lock is enabled again.
+          {{ t('settings.lock.disableText') }}
         </p>
 
         <div>
-          <label class="label" for="app-lock-current-disable">Current password</label>
+          <label class="label" for="app-lock-current-disable">{{ t('settings.lock.currentPasswordLabel') }}</label>
           <div class="relative">
             <input
               id="app-lock-current-disable"
               v-model="currentPassword"
-              class="input pr-12"
+              class="input pe-12"
               :type="showCurrent ? 'text' : 'password'"
               autocomplete="current-password"
               maxlength="128"
-              placeholder="Verify your current password"
+              :placeholder="t('settings.lock.currentPasswordPlaceholder')"
               :disabled="busy"
             />
             <button
-              class="btn btn-ghost btn-icon btn-sm absolute right-1.5 top-1/2 -translate-y-1/2"
+              class="btn btn-ghost btn-icon btn-sm absolute end-1.5 top-1/2 -translate-y-1/2"
               type="button"
-              :title="showCurrent ? 'Hide password' : 'Show password'"
+              :title="showCurrent ? t('settings.lock.hidePassword') : t('settings.lock.showPassword')"
               :disabled="busy"
               @click="showCurrent = !showCurrent"
             >
@@ -508,9 +510,9 @@ async function lockNow(): Promise<void> {
         </div>
 
         <div class="flex flex-wrap justify-end gap-2">
-          <button class="btn btn-sm" type="button" :disabled="busy" @click="closePanel">Cancel</button>
+          <button class="btn btn-sm" type="button" :disabled="busy" @click="closePanel">{{ t('common.actions.cancel') }}</button>
           <button class="btn btn-danger btn-sm" type="submit" :disabled="busy">
-            {{ busy ? 'Disabling…' : 'Disable app lock' }}
+            {{ busy ? t('settings.lock.disabling') : t('settings.lock.disable') }}
           </button>
         </div>
       </form>

@@ -7,11 +7,14 @@
  * @module lib/types
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T13:58:00Z
+ * @lastModified 2027-01-01T15:05:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:05:00Z | by AI Agent | Merged file-manager drag-out types with language settings types after combining the two local copies
  *   - 2027-01-01T13:58:00Z | by AI Agent | Added drag-out preview icon path to the project file drag-out payload
  *   - 2027-01-01T13:55:00Z | by AI Agent | Added project file manager mutation and drag-out interfaces
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Added the AppLanguage union and language field to AppSettings for English and Arabic locales
+ *   - 2027-01-01T10:21:19Z | by AI Agent | Added the AppTheme union and theme field to AppSettings for dark and light modes
  *   - 2026-12-31T06:58:20Z | by AI Agent | Added project file browser listing, entry and preview interfaces for host working directory browsing
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
  *   - 2026-12-31T01:03:26Z | by Eng.Adel Agent | Added AppLockState interface for app lock status and unlock gating
@@ -437,6 +440,12 @@ export interface StackRunResult {
   exitCode: number
 }
 
+/** Color theme key for the app shell. */
+export type AppTheme = 'dark' | 'light'
+
+/** Interface language code. */
+export type AppLanguage = 'en' | 'ar'
+
 /** Persisted application settings. */
 export interface AppSettings {
   /** Base directory for managed files on hosts. */
@@ -445,6 +454,10 @@ export interface AppSettings {
   pollInterval: number
   /** Accent color key. */
   accent: string
+  /** Color theme key. */
+  theme: AppTheme
+  /** Interface language code. */
+  language: AppLanguage
   /** Tail lines requested for log following. */
   logLines: number
   /** Require confirmation for destructive operations. */

@@ -10,13 +10,15 @@
  * @module components/HostFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T08:00:00Z
  *
  * @changelog
+ *   - 2027-01-01T08:00:00Z | by AI Agent | Localized host connection form strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created host connection form modal with SSH auth, key pinning and connection testing
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiAlertCircle,
   mdiCheckCircle,
@@ -40,6 +42,7 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'saved', host: Host): void }>
 
 const ui = useUiStore()
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /** Form state synchronized with the target host. */
 const form = reactive({
@@ -64,7 +67,7 @@ const saving = ref(false)
 const testResult = ref<TestResult | null>(null)
 
 /** Title reflecting create vs edit mode. */
-const title = computed(() => (props.host ? 'Edit host connection' : 'Add Docker host'))
+const title = computed(() => (props.host ? t('hosts.hostForm.editTitle') : t('hosts.hostForm.addTitle')))
 
 /** Serialized form snapshot captured when the modal opened. */
 const baseline = ref('')
@@ -187,27 +190,27 @@ async function runTest(): Promise<void> {
 async function submit(): Promise<boolean> {
   if (saving.value) return false
   if (!form.name.trim()) {
-    ui.toast('Host name is required', 'error')
+    ui.toast(t('hosts.hostForm.errors.nameRequired'), 'error')
     return false
   }
   if (form.kind === 'ssh') {
     if (!form.sshHost.trim() || !form.sshUser.trim()) {
-      ui.toast('SSH host and user are required', 'error')
+      ui.toast(t('hosts.hostForm.errors.sshRequired'), 'error')
       return false
     }
     if (form.authType === 'password' && !form.password && !props.host?.hasPassword) {
-      ui.toast('Enter the SSH password for this host', 'error')
+      ui.toast(t('hosts.hostForm.errors.passwordRequired'), 'error')
       return false
     }
     if (form.authType === 'key' && !form.privateKey.trim() && !props.host?.hasKey) {
-      ui.toast('Paste the OpenSSH private key for this host', 'error')
+      ui.toast(t('hosts.hostForm.errors.keyRequired'), 'error')
       return false
     }
   }
   saving.value = true
   try {
     const saved = await api.saveHost(payload())
-    ui.toast(`Host “${saved.name}” saved`, 'success')
+    ui.toast(t('hosts.hostForm.saved', { name: saved.name }), 'success')
     emit('saved', saved)
     emit('close')
     return true
@@ -221,7 +224,7 @@ async function submit(): Promise<boolean> {
 
 /** Guard id used when closing this modal so only its draft is checked. */
 const guardId = useUnsavedGuard({
-  label: 'Host connection form',
+  label: t('hosts.hostForm.guardLabel'),
   isDirty: () => dirty.value,
   save: () => submit(),
 })
@@ -231,7 +234,7 @@ const guardId = useUnsavedGuard({
   <BaseModal
     :open="open"
     :title="title"
-    :subtitle="host ? 'Credentials stay encrypted in the local vault' : 'Connect a local Docker engine or a remote SSH host'"
+    :subtitle="host ? t('hosts.hostForm.subtitleEdit') : t('hosts.hostForm.subtitleCreate')"
     :icon="mdiServerNetwork"
     width="max-w-2xl"
     :dismissible="!saving && !testing"
@@ -239,64 +242,83 @@ const guardId = useUnsavedGuard({
   >
     <form class="space-y-4" @submit.prevent="submit">
       <div>
-        <label class="label">Display name</label>
-        <input v-model="form.name" class="input" placeholder="e.g. Production VPS" autofocus />
+        <label class="label">{{ t('hosts.hostForm.fields.displayName') }}</label>
+        <input v-model="form.name" class="input" :placeholder="t('hosts.hostForm.placeholders.name')" autofocus />
       </div>
 
       <div>
-        <label class="label">Connection type</label>
+        <label class="label">{{ t('hosts.hostForm.fields.connectionType') }}</label>
         <div class="grid grid-cols-2 gap-2">
           <button
-            class="glass-soft flex items-center gap-3 px-3.5 py-3 text-left transition"
+            class="glass-soft flex items-center gap-3 px-3.5 py-3 text-start transition"
             :class="form.kind === 'local' ? 'accent-ring' : 'hover:border-white/15'"
             type="button"
             @click="form.kind = 'local'"
           >
             <MdiIcon :path="mdiLaptop" :size="22" :class="form.kind === 'local' ? 'accent-text' : 'text-slate-400'" />
             <span>
-              <span class="block text-sm font-bold text-white">Local engine</span>
-              <span class="block text-[11px] text-slate-400">Docker on this machine</span>
+              <span class="block text-sm font-bold text-white">{{ t('hosts.hostForm.kinds.localTitle') }}</span>
+              <span class="block text-[11px] text-slate-400">{{ t('hosts.hostForm.kinds.localHint') }}</span>
             </span>
           </button>
           <button
-            class="glass-soft flex items-center gap-3 px-3.5 py-3 text-left transition"
+            class="glass-soft flex items-center gap-3 px-3.5 py-3 text-start transition"
             :class="form.kind === 'ssh' ? 'accent-ring' : 'hover:border-white/15'"
             type="button"
             @click="form.kind = 'ssh'"
           >
             <MdiIcon :path="mdiDocker" :size="22" :class="form.kind === 'ssh' ? 'accent-text' : 'text-slate-400'" />
             <span>
-              <span class="block text-sm font-bold text-white">SSH host</span>
-              <span class="block text-[11px] text-slate-400">Remote engine over SSH</span>
+              <span class="block text-sm font-bold text-white">{{ t('hosts.hostForm.kinds.sshTitle') }}</span>
+              <span class="block text-[11px] text-slate-400">{{ t('hosts.hostForm.kinds.sshHint') }}</span>
             </span>
           </button>
         </div>
       </div>
 
       <div v-if="form.kind === 'local'">
-        <label class="label">Docker endpoint override <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
-        <input v-model="form.dockerHost" class="input mono" placeholder="tcp://192.168.1.50:2375 or leave blank" />
-        <p class="field-hint">Leave blank to use the local Docker socket or CLI default.</p>
+        <label class="label">
+          {{ t('hosts.hostForm.fields.dockerEndpoint') }}
+          <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+        </label>
+        <input
+          v-model="form.dockerHost"
+          class="input mono"
+          dir="ltr"
+          :placeholder="t('hosts.hostForm.placeholders.dockerEndpoint')"
+        />
+        <p class="field-hint">{{ t('hosts.hostForm.hints.dockerEndpoint') }}</p>
       </div>
 
       <template v-else>
         <div class="grid grid-cols-[1fr_110px] gap-3">
           <div>
-            <label class="label">SSH hostname</label>
-            <input v-model="form.sshHost" class="input mono" placeholder="203.0.113.10 or server.example.com" />
+            <label class="label">{{ t('hosts.hostForm.fields.sshHostname') }}</label>
+            <input
+              v-model="form.sshHost"
+              class="input mono"
+              dir="ltr"
+              :placeholder="t('hosts.hostForm.placeholders.sshHostname')"
+            />
           </div>
           <div>
-            <label class="label">Port</label>
+            <label class="label">{{ t('hosts.hostForm.fields.port') }}</label>
             <input v-model.number="form.sshPort" class="input mono" type="number" min="1" max="65535" />
           </div>
         </div>
         <div>
-          <label class="label">SSH user</label>
-          <input v-model="form.sshUser" class="input mono" placeholder="root, ubuntu, admin…" autocomplete="off" />
+          <label class="label">{{ t('hosts.hostForm.fields.sshUser') }}</label>
+          <input
+            v-model="form.sshUser"
+            class="input mono"
+            dir="ltr"
+            :placeholder="t('hosts.hostForm.placeholders.sshUser')"
+            autocomplete="off"
+          />
         </div>
 
         <div>
-          <label class="label">Authentication</label>
+          <label class="label">{{ t('hosts.hostForm.fields.authentication') }}</label>
           <div class="flex gap-2">
             <button
               class="chip"
@@ -305,7 +327,7 @@ const guardId = useUnsavedGuard({
               @click="form.authType = 'password'"
             >
               <MdiIcon :path="mdiLock" :size="15" />
-              Password
+              {{ t('hosts.common.password') }}
             </button>
             <button
               class="chip"
@@ -314,55 +336,72 @@ const guardId = useUnsavedGuard({
               @click="form.authType = 'key'"
             >
               <MdiIcon :path="mdiKey" :size="15" />
-              Private key
+              {{ t('hosts.common.privateKey') }}
             </button>
           </div>
         </div>
 
         <div v-if="form.authType === 'password'">
-          <label class="label">SSH password</label>
+          <label class="label">{{ t('hosts.hostForm.fields.sshPassword') }}</label>
           <input
             v-model="form.password"
             class="input"
             type="password"
             autocomplete="new-password"
-            :placeholder="host?.hasPassword ? '•••••••••• (stored — type to replace)' : 'Enter password'"
+            :placeholder="
+              host?.hasPassword
+                ? t('hosts.hostForm.placeholders.passwordStored')
+                : t('hosts.hostForm.placeholders.password')
+            "
           />
-          <p class="field-hint">Encrypted with AES-256-GCM before being written to the app data vault.</p>
+          <p class="field-hint">{{ t('hosts.hostForm.hints.password') }}</p>
         </div>
 
         <template v-else>
           <div>
-            <label class="label">Private key (OpenSSH format)</label>
+            <label class="label">{{ t('hosts.hostForm.fields.privateKey') }}</label>
             <textarea
               v-model="form.privateKey"
               class="textarea mono h-32"
+              dir="ltr"
               spellcheck="false"
               autocomplete="off"
-              :placeholder="host?.hasKey ? 'A private key is already stored — paste a new one to replace it' : '-----BEGIN OPENSSH PRIVATE KEY-----'"
+              :placeholder="
+                host?.hasKey
+                  ? t('hosts.hostForm.placeholders.keyStored')
+                  : '-----BEGIN OPENSSH PRIVATE KEY-----'
+              "
             />
           </div>
           <div>
-            <label class="label">Key passphrase <span class="normal-case tracking-normal text-slate-500">(optional)</span></label>
+            <label class="label">
+              {{ t('hosts.hostForm.fields.passphrase') }}
+              <span class="normal-case tracking-normal text-slate-500">{{ t('hosts.common.optional') }}</span>
+            </label>
             <input
               v-model="form.passphrase"
               class="input"
               type="password"
               autocomplete="new-password"
-              :placeholder="host?.hasKey ? 'Stored passphrase kept unless replaced' : 'Passphrase for the private key'"
+              :placeholder="
+                host?.hasKey
+                  ? t('hosts.hostForm.placeholders.passphraseStored')
+                  : t('hosts.hostForm.placeholders.passphrase')
+              "
             />
           </div>
         </template>
 
         <div>
-          <label class="label">Trusted host key fingerprint</label>
+          <label class="label">{{ t('hosts.hostForm.fields.fingerprint') }}</label>
           <input
             v-model="form.hostFingerprint"
             class="input mono text-xs"
-            placeholder="Learned automatically from a successful connection test"
+            dir="ltr"
+            :placeholder="t('hosts.hostForm.placeholders.fingerprint')"
           />
           <p class="field-hint">
-            Pinned on save: future connections to this host are rejected if the server presents a different key.
+            {{ t('hosts.hostForm.hints.fingerprint') }}
           </p>
         </div>
       </template>
@@ -380,8 +419,8 @@ const guardId = useUnsavedGuard({
         <MdiIcon :path="testResult.ok ? mdiCheckCircle : mdiAlertCircle" :size="19" class="mt-0.5 flex-none" />
         <div class="min-w-0">
           <p class="font-semibold">{{ testResult.message }}</p>
-          <p v-if="testResult.fingerprint" class="mono mt-1 break-all text-[11px] opacity-80">
-            SSH fingerprint: {{ testResult.fingerprint }}
+          <p v-if="testResult.fingerprint" class="mono mt-1 break-all text-[11px] opacity-80" dir="ltr">
+            {{ t('hosts.hostForm.testFingerprint', { fingerprint: testResult.fingerprint }) }}
           </p>
         </div>
       </div>
@@ -390,13 +429,15 @@ const guardId = useUnsavedGuard({
     </form>
 
     <template #footer>
-      <button class="btn mr-auto" type="button" :disabled="testing" @click="runTest">
+      <button class="btn ms-auto" type="button" :disabled="testing" @click="runTest">
         <MdiIcon :path="mdiWifi" :size="16" :class="{ spin: testing }" />
-        {{ testing ? 'Testing…' : 'Test connection' }}
+        {{ testing ? t('hosts.hostForm.testing') : t('hosts.hostForm.testConnection') }}
       </button>
-      <button class="btn" type="button" :disabled="saving || testing" @click="requestClose">Cancel</button>
+      <button class="btn" type="button" :disabled="saving || testing" @click="requestClose">
+        {{ t('common.actions.cancel') }}
+      </button>
       <button class="btn btn-primary" type="button" :disabled="saving" @click="submit">
-        {{ saving ? 'Saving…' : host ? 'Save changes' : 'Add host' }}
+        {{ saving ? t('common.unsaved.saving') : host ? t('hosts.hostForm.saveChanges') : t('hosts.hostForm.add') }}
       </button>
     </template>
   </BaseModal>

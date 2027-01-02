@@ -8,13 +8,15 @@
  * @module composables/useOperation
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:20:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized the empty log output fallback text through the i18n catalog
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Changed showStaticLog to write operation refs so historical logs open in the shared modal
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Added operation runner composable with streamed chunks, cancellation and toast errors
  */
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import * as api from '@/lib/api'
 import { newOpId } from '@/lib/format'
 import type { LogChunk } from '@/lib/types'
@@ -142,7 +144,7 @@ export function showStaticLog(
 ): void {
   op.title.value = titleText
   op.subtitle.value = subtitleText
-  op.chunks.value = [{ stream: 'stdout', data: text || '(no log output)' }]
+  op.chunks.value = [{ stream: 'stdout', data: text || t('common.log.noOutput') }]
   op.error.value = ''
   op.running.value = false
   op.open.value = true

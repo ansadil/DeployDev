@@ -4,24 +4,29 @@
  *
  * Renders above every other dialog when leaving, switching tabs, closing a
  * modal or closing the window would discard dirty drafts. Lists the affected
- * editors and offers "Stay" to keep editing or "Save & go" to save every dirty
- * draft and then continue the pending action.
+ * editors and offers "Stay" to keep editing, "Ignore & go" to discard drafts and
+ * continue, or "Save & go" to save every dirty draft and then continue.
  *
  * @module components/ui/UnsavedChangesModal
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T07:42:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized unsaved-changes prompt title, body, editor label description and actions
+ *   - 2027-01-01T10:43:04Z | by AI Agent | Added Ignore & go action that discards unsaved drafts and continues the pending action
+ *   - 2027-01-01T10:21:19Z | by AI Agent | Used the theme-aware modal backdrop variable so light mode dims softly
  *   - 2026-12-31T07:42:00Z | by AI Agent | Used the loading spinner icon while saving dirty drafts
  *   - 2026-12-31T07:35:00Z | by AI Agent | Created unsaved-changes prompt with dirty editor list, Stay action and Save & go progress/error states
  */
 import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiAlertCircle, mdiContentSaveAlertOutline, mdiContentSaveOutline, mdiLoading, mdiPencilOutline } from '@mdi/js'
 import MdiIcon from '@/components/ui/MdiIcon.vue'
 import { useUnsavedGuardStore } from '@/stores/guards'
 
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /**
  * Handles Escape while the prompt is open, keeping the user on the current view.
@@ -56,7 +61,7 @@ watch(
       <div
         v-if="guards.prompt.open"
         class="fixed inset-0 z-[120] flex items-center justify-center p-4"
-        style="background: rgba(2, 5, 12, 0.72); backdrop-filter: blur(8px)"
+        style="background: var(--modal-backdrop); backdrop-filter: blur(8px)"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="unsaved-changes-title"
@@ -70,15 +75,14 @@ watch(
               <MdiIcon :path="mdiContentSaveAlertOutline" :size="22" />
             </div>
             <div class="min-w-0 flex-1">
-              <h2 id="unsaved-changes-title" class="text-base font-bold tracking-tight text-white">Unsaved changes</h2>
-              <p class="mt-0.5 text-xs text-slate-400">Your edits have not been saved yet.</p>
+              <h2 id="unsaved-changes-title" class="text-base font-bold tracking-tight text-white">{{ t('common.unsaved.title') }}</h2>
+              <p class="mt-0.5 text-xs text-slate-400">{{ t('common.unsaved.subtitle') }}</p>
             </div>
           </header>
 
           <div class="scroll-area max-h-[60vh] space-y-3 overflow-y-auto px-5 py-4">
             <p class="text-sm leading-relaxed text-slate-300">
-              If you continue now, the following unsaved text will be lost. Save your changes first, or stay on this
-              screen to keep editing.
+              {{ t('common.unsaved.message') }}
             </p>
             <ul class="space-y-1.5">
               <li
@@ -101,7 +105,15 @@ watch(
 
           <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.07] px-5 py-3.5">
             <button class="btn" type="button" :disabled="guards.prompt.busy" @click="guards.stay">
-              Stay
+              {{ t('common.unsaved.stay') }}
+            </button>
+            <button
+              class="btn btn-ghost btn-danger-ghost"
+              type="button"
+              :disabled="guards.prompt.busy"
+              @click="guards.ignoreAndLeave"
+            >
+              {{ t('common.unsaved.ignoreAndGo') }}
             </button>
             <button class="btn btn-primary" type="button" :disabled="guards.prompt.busy" @click="guards.saveAndLeave">
               <MdiIcon
@@ -109,7 +121,7 @@ watch(
                 :size="16"
                 :class="{ spin: guards.prompt.busy }"
               />
-              {{ guards.prompt.busy ? 'Saving…' : 'Save & go' }}
+              {{ guards.prompt.busy ? t('common.unsaved.saving') : t('common.unsaved.saveAndGo') }}
             </button>
           </footer>
         </div>

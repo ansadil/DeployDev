@@ -8,14 +8,19 @@
  * @module components/ui/BaseModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2026-12-30T10:00:00Z
+ * @lastModified 2027-01-01T11:15:00Z
  *
  * @changelog
+ *   - 2027-01-01T11:15:00Z | by AI Agent | Localized the close button label through the i18n catalog
+ *   - 2027-01-01T10:21:19Z | by AI Agent | Used the theme-aware modal backdrop variable so light mode dims softly
  *   - 2026-12-30T10:00:00Z | by Eng.Adel Agent | Created reusable glass modal dialog component
  */
 import { onBeforeUnmount, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { mdiClose } from '@mdi/js'
 import MdiIcon from './MdiIcon.vue'
+
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -59,7 +64,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <div
         v-if="open"
         class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        style="background: rgba(2, 5, 12, 0.66); backdrop-filter: blur(8px)"
+        style="background: var(--modal-backdrop); backdrop-filter: blur(8px)"
         @mousedown.self="requestClose"
       >
         <div class="glass fade-up flex max-h-[90vh] w-full flex-col" :class="width">
@@ -74,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <h2 class="truncate text-base font-bold tracking-tight text-white">{{ title }}</h2>
               <p v-if="subtitle" class="mt-0.5 truncate text-xs text-slate-400">{{ subtitle }}</p>
             </div>
-            <button class="btn btn-ghost btn-icon" type="button" title="Close" @click="requestClose">
+            <button class="btn btn-ghost btn-icon" type="button" :title="t('common.base.close')" @click="requestClose">
               <MdiIcon :path="mdiClose" :size="20" />
             </button>
           </header>
