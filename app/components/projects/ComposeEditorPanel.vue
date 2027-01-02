@@ -10,9 +10,11 @@
  * @module components/projects/ComposeEditorPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T11:25:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Made the compose unsaved-guard label follow the active language
+ *   - 2027-01-01T15:20:00Z | by AI Agent | Localized compose editor labels, confirmations and toasts with the existing projects catalog
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the service name before removing a service from the compose file
  *   - 2027-01-01T10:35:10Z | by AI Agent | Routed New service and Edit service through the unsaved-changes Save & go prompt so dirty YAML is saved before opening the form
  *   - 2026-12-31T07:45:00Z | by AI Agent | Removed the duplicate Add service button from the editor toolbar and made Save compose the primary action
@@ -21,6 +23,7 @@
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created compose editor panel with dirty tracking, save and service summary
  */
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiContentSave,
   mdiCubeOutline,
@@ -45,6 +48,7 @@ const emit = defineEmits<{ (e: 'saved', project: Project): void }>()
 
 const ui = useUiStore()
 const guards = useUnsavedGuardStore()
+const { t } = useI18n()
 
 /** Working copy of the compose YAML. */
 const yaml = ref(props.project.composeYaml)
@@ -120,13 +124,13 @@ async function persist(nextYaml: string, message: string): Promise<boolean> {
 async function save(): Promise<boolean> {
   if (saving.value) return false
   if (!dirty.value) return true
-  return persist(yaml.value, 'Compose file saved')
+  return persist(yaml.value, t('projects.composeEditor.savedToast'))
 }
 
 /** Guard id for the compose YAML draft. */
 const composeGuardId = useUnsavedGuard({
   id: `project-compose-${props.project.id}`,
-  label: `Compose YAML · ${props.project.name}`,
+  label: () => t('projects.composeEditor.guardLabel', { name: props.project.name }),
   isDirty: () => dirty.value,
   save: () => save(),
 })
@@ -197,20 +201,19 @@ function onServiceSaved(fresh: Project): void {
 async function removeService(name: string): Promise<void> {
   if (saving.value) return
   if (services.value.length <= 1) {
-    ui.toast('Compose files must keep at least one service', 'error')
+    ui.toast(t('projects.composeEditor.lastServiceToast'), 'error')
     return
   }
   const ok = await ui.confirm({
-    title: `Remove service "${name}"?`,
-    message:
-      'The service definition is removed from the compose file. Existing containers are not stopped automatically; run Compose down or remove the container separately.',
-    confirmLabel: 'Remove service',
+    title: t('projects.composeEditor.removeConfirmTitle', { name }),
+    message: t('projects.composeEditor.removeConfirmMessage'),
+    confirmLabel: t('projects.composeEditor.removeConfirm'),
     requireText: name,
   })
   if (!ok) return
   try {
     const nextYaml = removeComposeService(yaml.value, name)
-    await persist(nextYaml, `Service "${name}" removed`)
+    await persist(nextYaml, t('projects.composeEditor.removedToast', { name }))
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
   }
@@ -226,17 +229,18 @@ async function removeService(name: string): Promise<void> {
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-bold text-white">{{ remotePath }}</p>
         <p class="mt-0.5 text-[11.5px] text-slate-400">
-          {{ services.length }} service{{ services.length === 1 ? '' : 's' }} · {{ lineCount }} lines
-          <span v-if="dirty" class="accent-text font-semibold"> · unsaved changes</span>
+          {{ t(services.length === 1 ? 'projects.composeEditor.serviceOne' : 'projects.composeEditor.serviceMany', { n: services.length }) }}
+          · {{ t(lineCount === 1 ? 'projects.composeEditor.linesOne' : 'projects.composeEditor.linesMany', { n: lineCount }) }}
+          <span v-if="dirty" class="accent-text font-semibold"> · {{ t('projects.composeEditor.unsaved') }}</span>
         </p>
       </div>
       <button class="btn btn-sm" type="button" :disabled="!dirty || saving" @click="reset">
         <MdiIcon :path="mdiRestore" :size="15" />
-        Reset
+        {{ t('projects.composeEditor.reset') }}
       </button>
       <button class="btn btn-primary btn-sm" type="button" :disabled="!dirty || saving" @click="save">
         <MdiIcon :path="mdiContentSave" :size="15" />
-        {{ saving ? 'Saving…' : 'Save compose' }}
+        {{ saving ? t('projects.composeEditor.saving') : t('projects.composeEditor.saveCompose') }}
       </button>
     </div>
 
@@ -244,19 +248,19 @@ async function removeService(name: string): Promise<void> {
     <section class="glass-soft p-3.5">
       <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div>
-          <p class="text-sm font-bold text-white">Services</p>
+          <p class="text-sm font-bold text-white">{{ t('projects.composeEditor.servicesTitle') }}</p>
           <p class="text-[11.5px] text-slate-400">
-            Add or edit every compose service attribute from a form; changes write back into the YAML below.
+            {{ t('projects.composeEditor.servicesSubtitle') }}
           </p>
         </div>
         <button class="btn btn-sm" type="button" :disabled="saving" @click="openAddService">
           <MdiIcon :path="mdiPlus" :size="14" />
-          New service
+          {{ t('projects.composeEditor.newService') }}
         </button>
       </div>
 
       <div v-if="services.length === 0" class="glass-inset px-4 py-5 text-center text-xs text-slate-400">
-        No services found in the current YAML. Fix syntax errors or add a service to get started.
+        {{ t('projects.composeEditor.empty') }}
       </div>
 
       <div v-else class="space-y-2">
@@ -271,18 +275,18 @@ async function removeService(name: string): Promise<void> {
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <p class="mono truncate text-[13px] font-bold text-white">{{ svc.name }}</p>
-              <span v-if="svc.build" class="pill pill-warn pill-sm">build</span>
+              <span v-if="svc.build" class="pill pill-warn pill-sm">{{ t('projects.composeEditor.buildBadge') }}</span>
               <span v-for="port in svc.ports" :key="port" class="chip chip-tag">{{ port }}</span>
-              <span v-for="dep in svc.dependsOn" :key="dep" class="chip chip-tag">depends on {{ dep }}</span>
+              <span v-for="dep in svc.dependsOn" :key="dep" class="chip chip-tag">{{ t('projects.composeEditor.dependsOn', { dep }) }}</span>
             </div>
             <p class="mono mt-1 truncate text-[11.5px] text-slate-400">
-              {{ svc.image || (svc.build ? 'built from context' : 'no image specified') }}
+              {{ svc.image || (svc.build ? t('projects.composeEditor.builtFromContext') : t('projects.composeEditor.noImage')) }}
             </p>
           </div>
           <div class="flex flex-none items-center gap-1.5">
             <button class="btn btn-sm" type="button" :disabled="saving" @click="openEditService(svc.name)">
               <MdiIcon :path="mdiPencil" :size="14" />
-              Edit
+              {{ t('common.actions.edit') }}
             </button>
             <button
               class="btn btn-ghost btn-danger-ghost btn-sm"
@@ -291,7 +295,7 @@ async function removeService(name: string): Promise<void> {
               @click="removeService(svc.name)"
             >
               <MdiIcon :path="mdiDeleteOutline" :size="14" />
-              Remove
+              {{ t('common.actions.remove') }}
             </button>
           </div>
         </article>

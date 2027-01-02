@@ -10,13 +10,15 @@
  * @module components/projects/FilesPanel
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2027-01-01T14:10:00Z
+ * @lastModified 2027-01-01T15:30:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:30:00Z | by AI Agent | Localized file manager labels, empty states, dialogs and preview text after merging language support
  *   - 2027-01-01T14:10:00Z | by AI Agent | Turned the read-only browser into a full file manager with upload, move, rename, delete and drag-and-drop
  *   - 2026-12-31T06:58:20Z | by AI Agent | Created project working directory browser with lazy tree, grid/list views, filtering, hidden files toggle and read-only file previews
  */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiAlertCircle,
   mdiCheck,
@@ -166,6 +168,7 @@ const TEXT_EXTENSIONS = ['txt', 'log', 'rst', 'nfo']
 const props = defineProps<{ project: Project }>()
 const app = useAppStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 /** Cached listings keyed by folder path relative to the working directory. */
 const folders = reactive<Record<string, FolderState>>({})
@@ -210,14 +213,14 @@ const rootLabel = computed(() => {
     const last = parts[parts.length - 1]
     if (last) return last
   }
-  return props.project.slug || 'Working directory'
+  return props.project.slug || t('projects.files.workingDirectory')
 })
 
 /** Host label describing where the working directory is read from. */
 const targetHostLabel = computed(() => {
   const host = app.hostMap[props.project.hostId] ?? null
-  if (!host) return 'the target host'
-  return `${host.name} (${host.kind === 'local' ? 'local filesystem' : 'SSH / SFTP'})`
+  if (!host) return t('projects.files.targetHostFallback')
+  return `${host.name} (${host.kind === 'local' ? t('projects.files.localFilesystem') : 'SSH / SFTP'})`
 })
 
 /** Cached state for the folder shown in the grid/list pane. */
@@ -248,7 +251,7 @@ const visibleTreeRows = computed<TreeRow[]>(() => {
     const folder = folders[parent]
     if (!folder) return
     if (folder.loading) {
-      rows.push({ key: `${parent}::loading`, kind: 'status', depth, status: 'loading', text: 'Loading...' })
+      rows.push({ key: `${parent}::loading`, kind: 'status', depth, status: 'loading', text: t('projects.files.tree.loading') })
     }
     if (folder.error) {
       rows.push({ key: `${parent}::error`, kind: 'status', depth, status: 'error', text: folder.error })
@@ -271,7 +274,7 @@ const visibleTreeRows = computed<TreeRow[]>(() => {
       if (isExpanded) walk(entry.path, depth + 1)
     }
     if (visible === 0 && folder.loaded && !folder.loading && !folder.error && parent !== '') {
-      rows.push({ key: `${parent}::empty`, kind: 'status', depth, status: 'empty', text: 'Empty folder' })
+      rows.push({ key: `${parent}::empty`, kind: 'status', depth, status: 'empty', text: t('projects.files.tree.empty') })
     }
   }
   walk('', 1)
@@ -300,7 +303,9 @@ const hiddenCount = computed(() => {
 const visibleSummary = computed(() => {
   const dirs = filteredEntries.value.filter((entry) => entry.isDir).length
   const files = filteredEntries.value.length - dirs
-  return `${dirs} folder${dirs === 1 ? '' : 's'} · ${files} file${files === 1 ? '' : 's'}`
+  const folderLabel = t(dirs === 1 ? 'projects.files.folderOne' : 'projects.files.folderMany', { n: dirs })
+  const fileLabel = t(files === 1 ? 'projects.files.fileOne' : 'projects.files.fileMany', { n: files })
+  return `${folderLabel} · ${fileLabel}`
 })
 
 /** Active project as a computed ref for the file manager composable. */
@@ -595,7 +600,7 @@ async function copyPreview(): Promise<void> {
       copied.value = false
     }, 1600)
   } catch (error: unknown) {
-    ui.toast(`Could not copy file contents: ${errorText(error)}`, 'error')
+    ui.toast(t('projects.files.copyError', { error: errorText(error) }), 'error')
   }
 }
 
@@ -709,8 +714,7 @@ onBeforeUnmount(() => {
       class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl border border-dashed border-white/30 bg-slate-950/55"
     >
       <p class="rounded-xl bg-black/40 px-4 py-2 text-sm font-semibold text-white">
-        Drop files or folders to upload into
-        {{ dropTarget === '' || dropTarget === null ? rootLabel : dropTarget }}
+        {{ t('projects.files.dropOverlay', { target: dropTarget === '' || dropTarget === null ? rootLabel : dropTarget }) }}
       </p>
     </div>
 
@@ -721,23 +725,23 @@ onBeforeUnmount(() => {
       <div class="flex items-center justify-between gap-2">
         <h2 class="flex items-center gap-2 text-sm font-bold text-white">
           <MdiIcon :path="mdiFileTreeOutline" :size="16" class="accent-text" />
-          Files
+          {{ t('projects.files.title') }}
         </h2>
         <button
           class="btn btn-ghost btn-sm"
           type="button"
           :disabled="!initialized || !!currentFolder?.loading || managerBusy"
-          title="Reload the root and all expanded folders"
+          :title="t('projects.files.reloadTitle')"
           @click="refresh"
         >
           <MdiIcon :path="mdiRefresh" :size="13" :class="{ spin: !!currentFolder?.loading }" />
-          Sync
+          {{ t('projects.files.sync') }}
         </button>
       </div>
       <p class="mt-1 text-[11.5px] leading-relaxed text-slate-400">
-        Working directory on
+        {{ t('projects.files.introPrefix') }}
         <span class="font-semibold text-slate-200">{{ targetHostLabel }}</span>
-        . Drag items between folders, drop files from this PC, or drag them back out.
+        {{ t('projects.files.introManager') }}
       </p>
 
       <div class="scroll-area -mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
@@ -787,7 +791,7 @@ onBeforeUnmount(() => {
               v-if="row.entry.isDir"
               class="flex h-6 w-5 flex-none cursor-pointer items-center justify-center rounded-md text-slate-500 transition hover:bg-white/10 hover:text-white"
               type="button"
-              :title="row.expanded ? 'Collapse folder' : 'Expand folder'"
+              :title="row.expanded ? t('projects.files.collapseFolder') : t('projects.files.expandFolder')"
               @click.stop="toggleExpand(row.entry)"
             >
               <MdiIcon
@@ -843,7 +847,7 @@ onBeforeUnmount(() => {
     >
       <!-- Breadcrumbs + refresh -->
       <div class="flex flex-wrap items-center gap-2">
-        <nav class="flex min-w-0 flex-1 flex-wrap items-center gap-0.5" aria-label="Folder path">
+        <nav class="flex min-w-0 flex-1 flex-wrap items-center gap-0.5" :aria-label="t('projects.files.folderPathAria')">
           <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.path">
             <MdiIcon v-if="idx > 0" :path="mdiChevronRight" :size="14" class="flex-none text-slate-600" />
             <button
@@ -865,11 +869,11 @@ onBeforeUnmount(() => {
           class="btn btn-sm"
           type="button"
           :disabled="!!currentFolder?.loading || managerBusy"
-          title="Refresh this folder and expanded tree nodes"
+          :title="t('projects.files.refreshTitle')"
           @click="refresh"
         >
           <MdiIcon :path="mdiRefresh" :size="14" :class="{ spin: !!currentFolder?.loading }" />
-          Refresh
+          {{ t('common.actions.refresh') }}
         </button>
       </div>
       <p
@@ -883,15 +887,15 @@ onBeforeUnmount(() => {
       <div class="mt-3 flex flex-wrap items-center gap-1.5">
         <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.promptNewFolder">
           <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
-          New folder
+          {{ t('projects.files.newFolder') }}
         </button>
         <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFiles">
           <MdiIcon :path="mdiUpload" :size="14" />
-          Upload files
+          {{ t('projects.files.uploadFiles') }}
         </button>
         <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFolders">
           <MdiIcon :path="mdiFolderUploadOutline" :size="14" />
-          Upload folder
+          {{ t('projects.files.uploadFolder') }}
         </button>
         <button
           class="btn btn-sm"
@@ -900,7 +904,7 @@ onBeforeUnmount(() => {
           @click="manager.downloadSelected"
         >
           <MdiIcon :path="mdiDownload" :size="14" />
-          Download
+          {{ t('projects.files.download') }}
         </button>
         <button
           class="btn btn-sm"
@@ -909,7 +913,7 @@ onBeforeUnmount(() => {
           @click="manager.promptRename"
         >
           <MdiIcon :path="mdiPencilOutline" :size="14" />
-          Rename
+          {{ t('projects.files.rename') }}
         </button>
         <button
           class="btn btn-sm"
@@ -918,7 +922,7 @@ onBeforeUnmount(() => {
           @click="manager.promptMove"
         >
           <MdiIcon :path="mdiFolderMoveOutline" :size="14" />
-          Move
+          {{ t('projects.files.move') }}
         </button>
         <button
           class="btn btn-danger btn-sm"
@@ -927,14 +931,14 @@ onBeforeUnmount(() => {
           @click="manager.deleteSelected"
         >
           <MdiIcon :path="mdiDeleteOutline" :size="14" />
-          Delete
+          {{ t('common.actions.delete') }}
         </button>
         <span v-if="managerBusy" class="accent-text ml-1 flex items-center gap-1 text-[11px]">
           <MdiIcon :path="mdiRefresh" :size="12" class="spin" />
-          Working...
+          {{ t('projects.files.working') }}
         </span>
         <span v-else-if="selectedCount" class="ml-1 text-[11px] text-slate-500">
-          {{ selectedCount }} selected
+          {{ t('projects.files.selected', { n: selectedCount }) }}
         </span>
       </div>
 
@@ -950,19 +954,19 @@ onBeforeUnmount(() => {
             v-model="query"
             class="input h-8! pl-8! pr-3! text-[12px]!"
             type="search"
-            placeholder="Filter this folder..."
-            aria-label="Filter this folder"
+            :placeholder="t('projects.files.filterPlaceholder')"
+            :aria-label="t('projects.files.filterAria')"
           />
         </div>
         <button
           class="btn btn-sm"
           :class="{ 'accent-ring': showHidden }"
           type="button"
-          :title="showHidden ? 'Hide dotfiles' : 'Show hidden files'"
+          :title="showHidden ? t('projects.files.hideDotfiles') : t('projects.files.showHidden')"
           @click="showHidden = !showHidden"
         >
           <MdiIcon :path="showHidden ? mdiEyeOutline : mdiEyeOffOutline" :size="14" />
-          Hidden
+          {{ t('projects.files.hidden') }}
           <span v-if="hiddenCount > 0" class="pill pill-sm">{{ hiddenCount }}</span>
         </button>
         <div class="glass-inset flex items-center gap-0.5 p-0.5" style="border-radius: 11px">
@@ -970,8 +974,8 @@ onBeforeUnmount(() => {
             class="btn btn-ghost btn-icon btn-sm"
             :class="viewMode === 'grid' ? 'accent-ring bg-white/10! text-white!' : ''"
             type="button"
-            title="Grid view"
-            aria-label="Grid view"
+            :title="t('projects.files.gridView')"
+            :aria-label="t('projects.files.gridView')"
             @click="viewMode = 'grid'"
           >
             <MdiIcon :path="mdiViewGridOutline" :size="15" />
@@ -980,8 +984,8 @@ onBeforeUnmount(() => {
             class="btn btn-ghost btn-icon btn-sm"
             :class="viewMode === 'list' ? 'accent-ring bg-white/10! text-white!' : ''"
             type="button"
-            title="List view"
-            aria-label="List view"
+            :title="t('projects.files.listView')"
+            :aria-label="t('projects.files.listView')"
             @click="viewMode = 'list'"
           >
             <MdiIcon :path="mdiViewListOutline" :size="15" />
@@ -997,7 +1001,7 @@ onBeforeUnmount(() => {
         <span>{{ visibleSummary }}</span>
         <span v-if="currentFolder.loading" class="accent-text flex items-center gap-1">
           <MdiIcon :path="mdiRefresh" :size="12" class="spin" />
-          Refreshing
+          {{ t('projects.files.refreshing') }}
         </span>
       </div>
 
@@ -1012,7 +1016,7 @@ onBeforeUnmount(() => {
           class="flex h-full min-h-[220px] items-center justify-center gap-2 text-sm text-slate-400"
         >
           <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-          Reading folder...
+          {{ t('projects.files.readingFolder') }}
         </div>
 
         <!-- Load error -->
@@ -1021,7 +1025,7 @@ onBeforeUnmount(() => {
           class="glass-inset flex flex-col items-center gap-2.5 px-5 py-10 text-center"
         >
           <MdiIcon :path="mdiAlertCircle" :size="26" class="text-rose-300" />
-          <p class="text-sm font-semibold text-slate-200">Could not read this folder</p>
+          <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.readErrorTitle') }}</p>
           <p class="max-w-lg break-words text-xs leading-relaxed text-slate-400">{{ currentFolder.error }}</p>
           <button
             class="btn btn-sm mt-1"
@@ -1030,7 +1034,7 @@ onBeforeUnmount(() => {
             @click="loadFolder(currentPath, true)"
           >
             <MdiIcon :path="mdiRefresh" :size="14" :class="{ spin: currentFolder.loading }" />
-            Try again
+            {{ t('projects.files.tryAgain') }}
           </button>
         </div>
 
@@ -1040,9 +1044,9 @@ onBeforeUnmount(() => {
           class="glass-inset flex flex-col items-center gap-2.5 px-5 py-10 text-center"
         >
           <MdiIcon :path="mdiFileTreeOutline" :size="28" class="text-slate-500" />
-          <p class="text-sm font-semibold text-slate-200">Working directory not created on the host yet</p>
+          <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.notCreatedTitle') }}</p>
           <p class="max-w-lg text-xs leading-relaxed text-slate-400">
-            Create a folder, upload files, or drop files from this PC to create it. Deploying the project also writes compose files here.
+            {{ t('projects.files.notCreatedBodyManager') }}
           </p>
           <p class="mono max-w-full break-all rounded-lg bg-black/25 px-2.5 py-1.5 text-[11px] text-slate-400">
             {{ currentFolder.resolvedPath || project.workDir }}
@@ -1050,11 +1054,11 @@ onBeforeUnmount(() => {
           <div class="mt-1 flex flex-wrap justify-center gap-2">
             <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.promptNewFolder">
               <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
-              New folder
+              {{ t('projects.files.newFolder') }}
             </button>
             <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFiles">
               <MdiIcon :path="mdiUpload" :size="14" />
-              Upload files
+              {{ t('projects.files.uploadFiles') }}
             </button>
             <button
               class="btn btn-sm"
@@ -1063,7 +1067,7 @@ onBeforeUnmount(() => {
               @click="loadFolder('', true)"
             >
               <MdiIcon :path="mdiRefresh" :size="14" :class="{ spin: currentFolder.loading }" />
-              Check again
+              {{ t('projects.files.checkAgain') }}
             </button>
           </div>
         </div>
@@ -1074,13 +1078,13 @@ onBeforeUnmount(() => {
           class="glass-inset flex flex-col items-center gap-2.5 px-5 py-10 text-center"
         >
           <MdiIcon :path="mdiFolderOutline" :size="28" class="text-slate-500" />
-          <p class="text-sm font-semibold text-slate-200">This folder no longer exists on the host</p>
+          <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.missingTitle') }}</p>
           <p class="max-w-lg break-words text-xs leading-relaxed text-slate-400">
-            It may have been renamed or removed outside DeployDev.
+            {{ t('projects.files.missingBody') }}
           </p>
           <button class="btn btn-sm mt-1" type="button" @click="openFolder('')">
             <MdiIcon :path="mdiFolderOpenOutline" :size="14" />
-            Back to root
+            {{ t('projects.files.backToRoot') }}
           </button>
         </div>
 
@@ -1090,7 +1094,7 @@ onBeforeUnmount(() => {
           class="flex h-full min-h-[220px] items-center justify-center gap-2 text-sm text-slate-400"
         >
           <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-          Reading folder...
+          {{ t('projects.files.readingFolder') }}
         </div>
 
         <!-- Empty states -->
@@ -1100,37 +1104,37 @@ onBeforeUnmount(() => {
         >
           <template v-if="query.trim()">
             <MdiIcon :path="mdiMagnify" :size="28" class="text-slate-500" />
-            <p class="text-sm font-semibold text-slate-200">No files match "{{ query.trim() }}"</p>
+            <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.noMatch', { query: query.trim() }) }}</p>
             <p class="max-w-md text-xs leading-relaxed text-slate-400">
-              Filtering applies only to the folder currently open.
+              {{ t('projects.files.noMatchBody') }}
             </p>
-            <button class="btn btn-sm mt-1" type="button" @click="query = ''">Clear filter</button>
+            <button class="btn btn-sm mt-1" type="button" @click="query = ''">{{ t('projects.files.clearFilter') }}</button>
           </template>
           <template v-else-if="hiddenCount > 0">
             <MdiIcon :path="mdiEyeOffOutline" :size="28" class="text-slate-500" />
-            <p class="text-sm font-semibold text-slate-200">Only hidden files in this folder</p>
+            <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.onlyHiddenTitle') }}</p>
             <p class="max-w-md text-xs leading-relaxed text-slate-400">
-              {{ hiddenCount }} dotfile{{ hiddenCount === 1 ? '' : 's' }} are hidden by the current filter.
+              {{ t(hiddenCount === 1 ? 'projects.files.onlyHiddenOne' : 'projects.files.onlyHiddenMany', { n: hiddenCount }) }}
             </p>
             <button class="btn btn-sm mt-1" type="button" @click="showHidden = true">
               <MdiIcon :path="mdiEyeOutline" :size="14" />
-              Show hidden files
+              {{ t('projects.files.showHidden') }}
             </button>
           </template>
           <template v-else>
             <MdiIcon :path="mdiFolderOpenOutline" :size="28" class="text-slate-500" />
-            <p class="text-sm font-semibold text-slate-200">This folder is empty</p>
+            <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.emptyFolderTitle') }}</p>
             <p class="max-w-md text-xs leading-relaxed text-slate-400">
-              Drop files or folders here, or use Upload to copy them from this PC.
+              {{ t('projects.files.emptyFolderBodyManager') }}
             </p>
             <div class="mt-1 flex flex-wrap justify-center gap-2">
               <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.promptNewFolder">
                 <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
-                New folder
+                {{ t('projects.files.newFolder') }}
               </button>
               <button class="btn btn-sm" type="button" :disabled="managerBusy" @click="manager.uploadFiles">
                 <MdiIcon :path="mdiUpload" :size="14" />
-                Upload files
+                {{ t('projects.files.uploadFiles') }}
               </button>
             </div>
           </template>
@@ -1156,7 +1160,7 @@ onBeforeUnmount(() => {
           >
             <div class="flex w-full items-start justify-between gap-2">
               <MdiIcon :path="iconFor(entry)" :size="26" :class="iconClass(entry)" />
-              <span v-if="entry.isDir" class="pill pill-accent pill-sm">folder</span>
+              <span v-if="entry.isDir" class="pill pill-accent pill-sm">{{ t('projects.files.folderBadge') }}</span>
               <MdiIcon
                 v-else-if="entry.isSymlink"
                 :path="mdiLinkVariant"
@@ -1169,7 +1173,7 @@ onBeforeUnmount(() => {
                 {{ entry.name }}
               </p>
               <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-slate-500">
-                <span>{{ entry.isDir ? 'Folder' : formatBytes(entry.size) }}</span>
+                <span>{{ entry.isDir ? t('projects.files.folderLabel') : formatBytes(entry.size) }}</span>
                 <template v-if="entry.modifiedAt !== null">
                   <span>·</span>
                   <span>{{ formatWhen(entry.modifiedAt) }}</span>
@@ -1184,9 +1188,9 @@ onBeforeUnmount(() => {
           <div
             class="grid grid-cols-[minmax(0,1fr)_90px_110px] gap-3 border-b border-white/[0.06] px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500"
           >
-            <span>Name</span>
-            <span class="text-right">Size</span>
-            <span class="text-right">Modified</span>
+            <span>{{ t('projects.files.headers.name') }}</span>
+            <span class="text-right">{{ t('projects.files.headers.size') }}</span>
+            <span class="text-right">{{ t('projects.files.headers.modified') }}</span>
           </div>
           <button
             v-for="entry in filteredEntries"
@@ -1231,7 +1235,7 @@ onBeforeUnmount(() => {
         @click="openSelected"
       >
         <MdiIcon :path="mdiFolderOpenOutline" :size="14" />
-        Open
+        {{ t('common.actions.open') }}
       </button>
       <button
         class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10"
@@ -1239,7 +1243,7 @@ onBeforeUnmount(() => {
         @click="manager.promptNewFolder"
       >
         <MdiIcon :path="mdiFolderPlusOutline" :size="14" />
-        New folder
+        {{ t('projects.files.newFolder') }}
       </button>
       <button
         class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
@@ -1248,7 +1252,7 @@ onBeforeUnmount(() => {
         @click="manager.downloadSelected"
       >
         <MdiIcon :path="mdiFolderDownloadOutline" :size="14" />
-        Download
+        {{ t('projects.files.download') }}
       </button>
       <button
         class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
@@ -1257,7 +1261,7 @@ onBeforeUnmount(() => {
         @click="manager.promptRename"
       >
         <MdiIcon :path="mdiPencilOutline" :size="14" />
-        Rename
+        {{ t('projects.files.rename') }}
       </button>
       <button
         class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-slate-200 hover:bg-white/10 disabled:opacity-40"
@@ -1266,7 +1270,7 @@ onBeforeUnmount(() => {
         @click="manager.promptMove"
       >
         <MdiIcon :path="mdiFolderMoveOutline" :size="14" />
-        Move
+        {{ t('projects.files.move') }}
       </button>
       <button
         class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-rose-200 hover:bg-white/10 disabled:opacity-40"
@@ -1275,20 +1279,20 @@ onBeforeUnmount(() => {
         @click="manager.deleteSelected"
       >
         <MdiIcon :path="mdiDeleteOutline" :size="14" />
-        Delete
+        {{ t('common.actions.delete') }}
       </button>
     </div>
 
     <!-- New folder -->
     <BaseModal
       :open="newFolderOpen"
-      title="New folder"
+      :title="t('projects.files.newFolder')"
       :subtitle="currentPath || rootLabel"
       :icon="mdiFolderPlusOutline"
       width="max-w-md"
       @close="newFolderOpen = false"
     >
-      <label class="label">Folder name</label>
+      <label class="label">{{ t('projects.files.folderName') }}</label>
       <input
         v-model="newFolderName"
         class="input"
@@ -1296,9 +1300,9 @@ onBeforeUnmount(() => {
         @keydown.enter="manager.createFolder"
       />
       <template #footer>
-        <button class="btn btn-sm" type="button" @click="newFolderOpen = false">Cancel</button>
+        <button class="btn btn-sm" type="button" @click="newFolderOpen = false">{{ t('common.actions.cancel') }}</button>
         <button class="btn btn-primary btn-sm" type="button" :disabled="managerBusy" @click="manager.createFolder">
-          Create
+          {{ t('common.actions.create') }}
         </button>
       </template>
     </BaseModal>
@@ -1306,13 +1310,13 @@ onBeforeUnmount(() => {
     <!-- Rename -->
     <BaseModal
       :open="renameOpen"
-      title="Rename"
+      :title="t('projects.files.rename')"
       :subtitle="primarySelection"
       :icon="mdiPencilOutline"
       width="max-w-md"
       @close="renameOpen = false"
     >
-      <label class="label">New name</label>
+      <label class="label">{{ t('projects.files.newName') }}</label>
       <input
         v-model="renameName"
         class="input"
@@ -1320,9 +1324,9 @@ onBeforeUnmount(() => {
         @keydown.enter="manager.renameSelected"
       />
       <template #footer>
-        <button class="btn btn-sm" type="button" @click="renameOpen = false">Cancel</button>
+        <button class="btn btn-sm" type="button" @click="renameOpen = false">{{ t('common.actions.cancel') }}</button>
         <button class="btn btn-primary btn-sm" type="button" :disabled="managerBusy" @click="manager.renameSelected">
-          Rename
+          {{ t('projects.files.rename') }}
         </button>
       </template>
     </BaseModal>
@@ -1330,37 +1334,37 @@ onBeforeUnmount(() => {
     <!-- Move -->
     <BaseModal
       :open="moveOpen"
-      title="Move"
-      :subtitle="`${selectedCount} selected`"
+      :title="t('projects.files.move')"
+      :subtitle="t('projects.files.selected', { n: selectedCount })"
       :icon="mdiFolderMoveOutline"
       width="max-w-md"
       @close="moveOpen = false"
     >
-      <label class="label">Destination folder</label>
+      <label class="label">{{ t('projects.files.destinationFolder') }}</label>
       <input
         v-model="moveDest"
         class="input mono"
         type="text"
-        placeholder="Leave blank for the working directory root"
+        :placeholder="t('projects.files.movePlaceholder')"
         @keydown.enter="manager.moveSelected()"
       />
-      <p class="field-hint">Use a path relative to the working directory, or leave blank for the root.</p>
+      <p class="field-hint">{{ t('projects.files.moveHint') }}</p>
       <div class="mt-2 flex flex-wrap gap-1.5">
-        <button class="btn btn-sm" type="button" @click="moveDest = ''">Root</button>
+        <button class="btn btn-sm" type="button" @click="moveDest = ''">{{ t('projects.files.root') }}</button>
         <button
           v-if="currentPath"
           class="btn btn-sm"
           type="button"
           @click="moveDest = parentOf(currentPath)"
         >
-          Parent folder
+          {{ t('projects.files.parentFolder') }}
         </button>
-        <button class="btn btn-sm" type="button" @click="moveDest = currentPath">Current folder</button>
+        <button class="btn btn-sm" type="button" @click="moveDest = currentPath">{{ t('projects.files.currentFolder') }}</button>
       </div>
       <template #footer>
-        <button class="btn btn-sm" type="button" @click="moveOpen = false">Cancel</button>
+        <button class="btn btn-sm" type="button" @click="moveOpen = false">{{ t('common.actions.cancel') }}</button>
         <button class="btn btn-primary btn-sm" type="button" :disabled="managerBusy" @click="manager.moveSelected()">
-          Move
+          {{ t('projects.files.move') }}
         </button>
       </template>
     </BaseModal>
@@ -1368,7 +1372,7 @@ onBeforeUnmount(() => {
     <!-- Read-only file preview -->
     <BaseModal
       :open="previewOpen"
-      :title="previewTarget?.name || 'File preview'"
+      :title="previewTarget?.name || t('projects.files.previewTitle')"
       :subtitle="previewTarget?.path || ''"
       :icon="previewTarget ? iconFor(previewTarget) : mdiFileOutline"
       width="max-w-4xl"
@@ -1379,7 +1383,7 @@ onBeforeUnmount(() => {
         class="flex items-center justify-center gap-2 py-12 text-sm text-slate-400"
       >
         <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-        Reading file...
+        {{ t('projects.files.readingFile') }}
       </div>
 
       <div
@@ -1387,7 +1391,7 @@ onBeforeUnmount(() => {
         class="glass-inset flex flex-col items-center gap-2.5 px-5 py-8 text-center"
       >
         <MdiIcon :path="mdiAlertCircle" :size="24" class="text-rose-300" />
-        <p class="text-sm font-semibold text-slate-200">Could not read this file</p>
+        <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.readFileError') }}</p>
         <p class="max-w-lg break-words text-xs leading-relaxed text-slate-400">{{ previewError }}</p>
         <button
           class="btn btn-sm mt-1"
@@ -1395,7 +1399,7 @@ onBeforeUnmount(() => {
           @click="previewTarget && openPreview(previewTarget)"
         >
           <MdiIcon :path="mdiRefresh" :size="14" />
-          Try again
+          {{ t('projects.files.tryAgain') }}
         </button>
       </div>
 
@@ -1405,9 +1409,9 @@ onBeforeUnmount(() => {
           class="glass-inset flex flex-col items-center gap-2 px-5 py-10 text-center"
         >
           <MdiIcon :path="mdiFileOutline" :size="30" class="text-slate-500" />
-          <p class="text-sm font-semibold text-slate-200">Binary file</p>
+          <p class="text-sm font-semibold text-slate-200">{{ t('projects.files.binaryTitle') }}</p>
           <p class="max-w-md text-xs leading-relaxed text-slate-400">
-            This file cannot be shown as text. It is {{ formatBytes(preview.size) }} on the host.
+            {{ t('projects.files.binaryBody', { size: formatBytes(preview.size) }) }}
           </p>
         </div>
         <template v-else>
@@ -1417,21 +1421,20 @@ onBeforeUnmount(() => {
           >
             <MdiIcon :path="mdiAlertCircle" :size="15" class="mt-0.5 flex-none" />
             <p class="min-w-0 break-words">
-              Preview is limited to the first {{ PREVIEW_LIMIT_LABEL }} of {{ formatBytes(preview.size) }}.
-              The file on the host has not been modified.
+              {{ t('projects.files.truncated', { limit: PREVIEW_LIMIT_LABEL, size: formatBytes(preview.size) }) }}
             </p>
           </div>
           <pre
             v-if="preview.content"
             class="code-surface scroll-area max-h-[55vh] overflow-auto whitespace-pre p-4 text-[12px] leading-relaxed text-slate-200"
           >{{ preview.content }}</pre>
-          <p v-else class="py-8 text-center text-sm text-slate-400">This file is empty.</p>
+          <p v-else class="py-8 text-center text-sm text-slate-400">{{ t('projects.files.emptyFile') }}</p>
         </template>
       </template>
 
       <template #footer>
         <span class="mr-auto text-[11px] text-slate-500">
-          Read-only preview<template v-if="preview"> · {{ formatBytes(preview.size) }}</template>
+          {{ t('projects.files.readOnlyPreview') }}<template v-if="preview"> · {{ formatBytes(preview.size) }}</template>
         </span>
         <button
           v-if="preview && !preview.binary && preview.content"
@@ -1440,9 +1443,9 @@ onBeforeUnmount(() => {
           @click="copyPreview"
         >
           <MdiIcon :path="copied ? mdiCheck : mdiContentCopy" :size="14" />
-          {{ copied ? 'Copied' : 'Copy text' }}
+          {{ copied ? t('projects.files.copied') : t('projects.files.copyText') }}
         </button>
-        <button class="btn btn-sm" type="button" @click="closePreview">Close</button>
+        <button class="btn btn-sm" type="button" @click="closePreview">{{ t('common.actions.close') }}</button>
       </template>
     </BaseModal>
   </div>

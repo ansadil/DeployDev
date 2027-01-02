@@ -10,9 +10,10 @@
  * @module stores/guards
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2027-01-01T11:15:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Resolved guard labels at prompt time so language switches update unsaved editor names
  *   - 2027-01-01T11:15:00Z | by AI Agent | Localized the dirty guard save failure message through the i18n catalog
  *   - 2027-01-01T10:43:04Z | by AI Agent | Added ignoreAndLeave action to discard unsaved drafts and continue the pending action
  *   - 2026-12-31T07:42:00Z | by AI Agent | Allowed save-triggered navigation through concurrent confirmLeave checks while a save is in progress
@@ -26,8 +27,8 @@ import { t } from '@/i18n'
 export interface UnsavedGuard {
   /** Unique guard identifier. */
   id: string
-  /** Human readable label naming the editor or form. */
-  label: string
+  /** Human readable label naming the editor or form, or a getter so the label follows the active language. */
+  label: string | (() => string)
   /** Returns true while the guard has unsaved changes. */
   isDirty: () => boolean
   /** Persists the draft; resolves true on success and false when saving was rejected. */
@@ -57,6 +58,17 @@ export interface UnsavedPromptState {
  */
 function closedPrompt(): UnsavedPromptState {
   return { open: false, labels: [], ids: null, busy: false, error: '', resolve: null }
+}
+
+/**
+ * Resolves a guard label for the unsaved-changes prompt.
+ *
+ * @private
+ * @param {UnsavedGuard} guard - Registered editor or form guard.
+ * @returns {string} Localized label for the current language.
+ */
+function resolveGuardLabel(guard: UnsavedGuard): string {
+  return typeof guard.label === 'function' ? guard.label() : guard.label
 }
 
 /**
@@ -162,7 +174,7 @@ export const useUnsavedGuardStore = defineStore('unsavedGuards', () => {
     return new Promise<boolean>((resolve) => {
       prompt.value = {
         open: true,
-        labels: dirty.map((guard) => guard.label),
+        labels: dirty.map((guard) => resolveGuardLabel(guard)),
         ids: scope,
         busy: false,
         error: '',
@@ -206,7 +218,7 @@ export const useUnsavedGuardStore = defineStore('unsavedGuards', () => {
       for (const guard of dirty) {
         const saved = await guard.save()
         if (!saved) {
-          throw new Error(t('common.unsaved.saveFailed', { label: guard.label }))
+          throw new Error(t('common.unsaved.saveFailed', { label: resolveGuardLabel(guard) }))
         }
       }
       prompt.value = closedPrompt()

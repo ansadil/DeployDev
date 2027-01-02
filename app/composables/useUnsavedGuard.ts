@@ -9,9 +9,10 @@
  * @module composables/useUnsavedGuard
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T07:35:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Documented that guard labels may be getters so unsaved prompts follow the active language
  *   - 2026-12-31T07:35:00Z | by AI Agent | Created useUnsavedGuard composable for registering editor and form drafts with automatic cleanup
  */
 import { onBeforeUnmount } from 'vue'
@@ -23,7 +24,7 @@ let guardSequence = 0
 /**
  * Registers an unsaved-changes guard for the current component.
  *
- * @param {Omit<UnsavedGuard, 'id'> & { id?: string }} options - Guard label, dirty check and save handler.
+ * @param {Omit<UnsavedGuard, 'id'> & { id?: string }} options - Guard label or label getter, dirty check and save handler.
  * @returns {string} Guard identifier for targeted prompts via `confirmLeave([id])`.
  */
 export function useUnsavedGuard(options: Omit<UnsavedGuard, 'id'> & { id?: string }): string {

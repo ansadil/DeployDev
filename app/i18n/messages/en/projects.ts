@@ -8,9 +8,10 @@
  * @module i18n/messages/en/projects
  * @author Eng.Adel
  * @since 2027-01-01
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-01T15:20:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:20:00Z | by AI Agent | Added compose editor confirm and saving labels plus file-manager action messages
  *   - 2027-01-01T08:00:00Z | by AI Agent | Filled the English projects catalog with view, workspace, panel, form and compose error messages
  *   - 2027-01-01T07:56:36Z | by AI Agent | Created projects message catalog scaffold
  */
@@ -363,6 +364,7 @@ export default {
     linesMany: '{n} lines',
     unsaved: 'unsaved changes',
     reset: 'Reset',
+    saving: 'Saving…',
     saveCompose: 'Save compose',
     servicesTitle: 'Services',
     servicesSubtitle:
@@ -374,6 +376,7 @@ export default {
     builtFromContext: 'built from context',
     noImage: 'no image specified',
     lastServiceToast: 'Compose files must keep at least one service',
+    removeConfirm: 'Remove service',
     removeConfirmTitle: 'Remove service “{name}”?',
     removeConfirmMessage:
       'The service definition is removed from the compose file. Existing containers are not stopped automatically; run Compose down or remove the container separately.',
@@ -445,6 +448,47 @@ export default {
     sync: 'Sync',
     introPrefix: 'Working directory on',
     introSuffix: '. Expand folders to browse, click a file to preview it.',
+    introManager: '. Drag items between folders, drop files from this PC, or drag them back out.',
+    dropOverlay: 'Drop files or folders to upload into {target}',
+    newFolder: 'New folder',
+    uploadFiles: 'Upload files',
+    uploadFolder: 'Upload folder',
+    download: 'Download',
+    rename: 'Rename',
+    move: 'Move',
+    working: 'Working...',
+    selected: '{n} selected',
+    notCreatedBodyManager:
+      'Create a folder, upload files, or drop files from this PC to create it. Deploying the project also writes compose files here.',
+    emptyFolderBodyManager: 'Drop files or folders here, or use Upload to copy them from this PC.',
+    folderName: 'Folder name',
+    newName: 'New name',
+    destinationFolder: 'Destination folder',
+    movePlaceholder: 'Leave blank for the working directory root',
+    moveHint: 'Use a path relative to the working directory, or leave blank for the root.',
+    root: 'Root',
+    parentFolder: 'Parent folder',
+    currentFolder: 'Current folder',
+    defaultNewFolder: 'New folder',
+    enterFolderName: 'Enter a folder name',
+    enterNewName: 'Enter a new name',
+    alreadyInFolder: 'Those items are already in that folder',
+    replaceItems: 'Replace existing items?',
+    replaceNamed: 'Replace “{name}”?',
+    replaceOnPc: 'Replace existing items on this PC?',
+    selectToDownload: 'Select files or folders to download',
+    downloadTitle: 'Download to this PC',
+    uploadFilesTitle: 'Upload files to the working directory',
+    uploadFoldersTitle: 'Upload folders to the working directory',
+    sensitiveTitle: 'Change deploy files?',
+    sensitiveMessage: '{names} can affect the next deploy of this project. Continue?',
+    continue: 'Continue',
+    conflictMessage: '{error}. Replace the existing item? Folders are replaced when names collide.',
+    replace: 'Replace',
+    deleteTitle: 'Delete {label}?',
+    deleteItems: '{n} items',
+    deleteMessage: 'Folders are deleted with everything inside them. This cannot be undone from DeployDev.',
+    dragError: 'Could not drag files to this PC: {error}. Use Download instead.',
     collapseFolder: 'Collapse folder',
     expandFolder: 'Expand folder',
     folderPathAria: 'Folder path',

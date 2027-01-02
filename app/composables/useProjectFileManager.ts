@@ -8,9 +8,10 @@
  * @module composables/useProjectFileManager
  * @author Eng.Adel
  * @since 2027-01-01
- * @lastModified 2027-01-01T17:22:00+03:00
+ * @lastModified 2027-01-01T15:25:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:25:00Z | by AI Agent | Localized file manager dialogs, confirmations and toasts after merging language support
  *   - 2027-01-01T17:22:00+03:00 | by AI Agent | Started native drag-out when a captured pointer reaches the window edge
  *   - 2027-01-01T17:14:36+03:00 | by AI Agent | Captured the pointer during internal drags so leaving the window still starts native drag-out
  *   - 2027-01-01T14:12:00Z | by AI Agent | Added single-entry selection and drag-click suppression helpers for tree navigation
@@ -22,6 +23,7 @@ import { startDrag } from '@crabnebula/tauri-plugin-drag'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import * as api from '@/lib/api'
+import { t } from '@/i18n'
 import type { Project, ProjectFileEntry, ProjectFileMutationResult } from '@/lib/types'
 import { useUiStore } from '@/stores/ui'
 
@@ -159,7 +161,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
   /** Whether the new-folder modal is open. */
   const newFolderOpen = ref(false)
   /** Name typed in the new-folder modal. */
-  const newFolderName = ref('New folder')
+  const newFolderName = ref(t('projects.files.defaultNewFolder'))
   /** Whether the rename modal is open. */
   const renameOpen = ref(false)
   /** Name typed in the rename modal. */
@@ -329,9 +331,9 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     const hits = paths.filter((path) => isSensitivePath(project, path))
     if (hits.length === 0) return true
     return ui.confirm({
-      title: 'Change deploy files?',
-      message: `${hits.map(nameOf).join(', ')} can affect the next deploy of this project. Continue?`,
-      confirmLabel: 'Continue',
+      title: t('projects.files.sensitiveTitle'),
+      message: t('projects.files.sensitiveMessage', { names: hits.map(nameOf).join(', ') }),
+      confirmLabel: t('projects.files.continue'),
       danger: false,
     })
   }
@@ -354,8 +356,8 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
       if (!isConflict(error)) throw error
       const ok = await ui.confirm({
         title: conflictTitle,
-        message: `${errorText(error)}. Replace the existing item? Folders are replaced when names collide.`,
-        confirmLabel: 'Replace',
+        message: t('projects.files.conflictMessage', { error: errorText(error) }),
+        confirmLabel: t('projects.files.replace'),
       })
       if (!ok) return null
       return run(true)
@@ -392,7 +394,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
    * @returns {void}
    */
   function promptNewFolder(): void {
-    newFolderName.value = 'New folder'
+    newFolderName.value = t('projects.files.defaultNewFolder')
     newFolderOpen.value = true
     closeMenu()
   }
@@ -405,7 +407,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
   async function createFolder(): Promise<void> {
     const name = newFolderName.value.trim()
     if (!name) {
-      ui.toast('Enter a folder name', 'error')
+      ui.toast(t('projects.files.enterFolderName'), 'error')
       return
     }
     newFolderOpen.value = false
@@ -434,7 +436,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     const path = renameTarget.value
     const name = renameName.value.trim()
     if (!path || !name) {
-      ui.toast('Enter a new name', 'error')
+      ui.toast(t('projects.files.enterNewName'), 'error')
       return
     }
     renameOpen.value = false
@@ -442,7 +444,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     await withBusy(() =>
       runMutation(
         (overwrite) => api.renameProjectEntry(options.project.value.id, path, name, overwrite),
-        `Replace “${name}”?`,
+        t('projects.files.replaceNamed', { name }),
       ),
     )
   }
@@ -471,14 +473,14 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     const target = (dest ?? moveDest.value).trim()
     moveOpen.value = false
     if (paths.every((path) => parentOf(path) === target)) {
-      ui.toast('Those items are already in that folder', 'info')
+      ui.toast(t('projects.files.alreadyInFolder'), 'info')
       return
     }
     if (!(await confirmSensitive(paths))) return
     await withBusy(() =>
       runMutation(
         (overwrite) => api.moveProjectEntries(options.project.value.id, paths, target, overwrite),
-        'Replace existing items?',
+        t('projects.files.replaceItems'),
       ),
     )
   }
@@ -493,11 +495,11 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     if (paths.length === 0) return
     closeMenu()
     if (!(await confirmSensitive(paths))) return
-    const label = paths.length === 1 ? `“${nameOf(paths[0])}”` : `${paths.length} items`
+    const label = paths.length === 1 ? `“${nameOf(paths[0])}”` : t('projects.files.deleteItems', { n: paths.length })
     const ok = await ui.confirm({
-      title: `Delete ${label}?`,
-      message: 'Folders are deleted with everything inside them. This cannot be undone from DeployDev.',
-      confirmLabel: 'Delete',
+      title: t('projects.files.deleteTitle', { label }),
+      message: t('projects.files.deleteMessage'),
+      confirmLabel: t('common.actions.delete'),
     })
     if (!ok) return
     await withBusy(() => api.deleteProjectEntries(options.project.value.id, paths))
@@ -518,7 +520,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     await withBusy(() =>
       runMutation(
         (overwrite) => api.uploadProjectPaths(options.project.value.id, localPaths, dest, overwrite),
-        'Replace existing items?',
+        t('projects.files.replaceItems'),
       ),
     )
   }
@@ -530,7 +532,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
    */
   async function uploadFiles(): Promise<void> {
     const selectedPaths = await openDialog({
-      title: 'Upload files to the working directory',
+      title: t('projects.files.uploadFilesTitle'),
       multiple: true,
     })
     if (!selectedPaths) return
@@ -545,7 +547,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
    */
   async function uploadFolders(): Promise<void> {
     const selectedPaths = await openDialog({
-      title: 'Upload folders to the working directory',
+      title: t('projects.files.uploadFoldersTitle'),
       directory: true,
       multiple: true,
     })
@@ -562,12 +564,12 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
   async function downloadSelected(): Promise<void> {
     const paths = [...selected.value]
     if (paths.length === 0) {
-      ui.toast('Select files or folders to download', 'info')
+      ui.toast(t('projects.files.selectToDownload'), 'info')
       return
     }
     closeMenu()
     const dest = await openDialog({
-      title: 'Download to this PC',
+      title: t('projects.files.downloadTitle'),
       directory: true,
       multiple: false,
     })
@@ -575,7 +577,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
     await withBusy(() =>
       runMutation(
         (overwrite) => api.downloadProjectPaths(options.project.value.id, paths, dest, overwrite),
-        'Replace existing items on this PC?',
+        t('projects.files.replaceOnPc'),
       ),
     )
   }
@@ -620,7 +622,7 @@ export function useProjectFileManager(options: ProjectFileManagerOptions) {
         mode: 'copy',
       })
     } catch (error: unknown) {
-      ui.toast(`Could not drag files to this PC: ${errorText(error)}. Use Download instead.`, 'error')
+      ui.toast(t('projects.files.dragError', { error: errorText(error) }), 'error')
     } finally {
       endPointerDrag()
     }

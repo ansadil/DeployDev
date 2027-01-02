@@ -9,9 +9,10 @@
  * @module components/projects/EnvFilesPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Made env file unsaved-guard labels follow the active language
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized EnvFilesPanel strings to Arabic and added RTL-safe layout classes
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the env file name before deleting an env file
  *   - 2027-01-01T10:35:10Z | by AI Agent | Routed the New env file action through the Save & go prompt and loaded files from the freshly reloaded project list so saves and creations open the right draft
@@ -334,14 +335,14 @@ async function remove(file: { id: string; name: string }): Promise<void> {
 /** Guard for the env editor draft; Save & go persists the selected or new env file. */
 const envGuardId = useUnsavedGuard({
   id: `project-env-${props.project.id}`,
-  label: t('projects.env.guardLabel', { name: props.project.name }),
+  label: () => t('projects.env.guardLabel', { name: props.project.name }),
   isDirty: () => dirty.value,
   save: () => save(),
 })
 
 /** Guard for the new-file modal; Save & go creates the env file and opens it. */
 const createGuardId = useUnsavedGuard({
-  label: t('projects.env.createGuardLabel'),
+  label: () => t('projects.env.createGuardLabel'),
   isDirty: () => createDirty.value,
   save: () => createFile(),
 })

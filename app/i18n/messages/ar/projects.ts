@@ -7,9 +7,10 @@
  * @module i18n/messages/ar/projects
  * @author Eng.Adel
  * @since 2027-01-01
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-01T15:20:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:20:00Z | by AI Agent | Added compose editor confirm and saving labels plus file-manager action messages
  *   - 2027-01-01T08:00:00Z | by AI Agent | Filled the Arabic projects catalog with view, workspace, panel, form and compose error messages
  *   - 2027-01-01T07:56:36Z | by AI Agent | Created projects message catalog scaffold
  */
@@ -362,6 +363,7 @@ export default {
     linesMany: '{n} سطراً',
     unsaved: 'تغييرات غير محفوظة',
     reset: 'إعادة تعيين',
+    saving: 'جارٍ الحفظ…',
     saveCompose: 'حفظ compose',
     servicesTitle: 'الخدمات',
     servicesSubtitle: 'أضف أو عدّل كل سمات خدمة compose من خلال نموذج؛ تُكتب التغييرات مرة أخرى في YAML أدناه.',
@@ -372,6 +374,7 @@ export default {
     builtFromContext: 'مبنية من السياق',
     noImage: 'لم تُحدد صورة',
     lastServiceToast: 'يجب أن يحتفظ ملف compose بخدمة واحدة على الأقل',
+    removeConfirm: 'إزالة الخدمة',
     removeConfirmTitle: 'إزالة الخدمة “{name}”؟',
     removeConfirmMessage:
       'تُزال الخدمة من ملف compose. لا يتم إيقاف الحاويات الحالية تلقائياً؛ شغّل Compose down أو أزل الحاوية بشكل منفصل.',
@@ -443,6 +446,47 @@ export default {
     sync: 'مزامنة',
     introPrefix: 'دليل العمل على',
     introSuffix: '. وسّع المجلدات للتصفح وانقر على ملف لمعاينته.',
+    introManager: '. اسحب العناصر بين المجلدات، أو أفلت ملفات من هذا الجهاز، أو اسحبها إلى الخارج.',
+    dropOverlay: 'أفلت الملفات أو المجلدات للرفع إلى {target}',
+    newFolder: 'مجلد جديد',
+    uploadFiles: 'رفع ملفات',
+    uploadFolder: 'رفع مجلد',
+    download: 'تنزيل',
+    rename: 'إعادة تسمية',
+    move: 'نقل',
+    working: 'جارٍ العمل...',
+    selected: '{n} محدد',
+    notCreatedBodyManager:
+      'أنشئ مجلداً أو ارفع ملفات أو أفلت ملفات من هذا الجهاز لإنشائه. نشر المشروع يكتب ملفات compose هنا أيضاً.',
+    emptyFolderBodyManager: 'أفلت ملفات أو مجلدات هنا، أو استخدم الرفع لنسخها من هذا الجهاز.',
+    folderName: 'اسم المجلد',
+    newName: 'الاسم الجديد',
+    destinationFolder: 'مجلد الوجهة',
+    movePlaceholder: 'اتركه فارغاً لجذر دليل العمل',
+    moveHint: 'استخدم مساراً نسبياً إلى دليل العمل، أو اتركه فارغاً للجذر.',
+    root: 'الجذر',
+    parentFolder: 'المجلد الأصل',
+    currentFolder: 'المجلد الحالي',
+    defaultNewFolder: 'مجلد جديد',
+    enterFolderName: 'أدخل اسم المجلد',
+    enterNewName: 'أدخل اسماً جديداً',
+    alreadyInFolder: 'هذه العناصر موجودة بالفعل في ذلك المجلد',
+    replaceItems: 'استبدال العناصر الموجودة؟',
+    replaceNamed: 'استبدال “{name}”؟',
+    replaceOnPc: 'استبدال العناصر الموجودة على هذا الجهاز؟',
+    selectToDownload: 'حدد ملفات أو مجلدات للتنزيل',
+    downloadTitle: 'التنزيل إلى هذا الجهاز',
+    uploadFilesTitle: 'رفع ملفات إلى دليل العمل',
+    uploadFoldersTitle: 'رفع مجلدات إلى دليل العمل',
+    sensitiveTitle: 'تغيير ملفات النشر؟',
+    sensitiveMessage: '{names} قد تؤثر على النشر التالي لهذا المشروع. هل تريد المتابعة؟',
+    continue: 'متابعة',
+    conflictMessage: '{error}. هل تريد استبدال العنصر الموجود؟ تُستبدل المجلدات عند تطابق الأسماء.',
+    replace: 'استبدال',
+    deleteTitle: 'حذف {label}؟',
+    deleteItems: '{n} عناصر',
+    deleteMessage: 'تُحذف المجلدات مع كل محتوياتها. لا يمكن التراجع عن ذلك من DeployDev.',
+    dragError: 'تعذّر سحب الملفات إلى هذا الجهاز: {error}. استخدم التنزيل بدلاً من ذلك.',
     collapseFolder: 'طي المجلد',
     expandFolder: 'توسيع المجلد',
     folderPathAria: 'مسار المجلد',

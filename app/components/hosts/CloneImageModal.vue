@@ -11,12 +11,14 @@
  * @module components/hosts/CloneImageModal
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2026-12-31T00:47:25Z
+ * @lastModified 2027-01-01T15:35:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:35:00Z | by AI Agent | Localized clone modal labels, host status text, validation and result banners
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Created image clone modal with destination host picker, busy state and skipped/cloned result banner
  */
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiArrowRightThick,
   mdiCheck,
@@ -43,6 +45,7 @@ const emit = defineEmits<{ (e: 'close'): void }>()
 
 const app = useAppStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 /** Selected destination host id. */
 const targetId = ref('')
@@ -70,8 +73,8 @@ const targetHost = computed<Host | null>(
 
 /** Modal title naming the image being cloned. */
 const title = computed(() => {
-  if (!props.image) return 'Clone image'
-  return props.image.tags[0] ?? `Untagged image ${props.image.shortId}`
+  if (!props.image) return t('hosts.cloneImage.title')
+  return props.image.tags[0] ?? t('hosts.common.untaggedImage', { id: props.image.shortId })
 })
 
 /** Reference passed to Docker when saving the source image. */
@@ -137,8 +140,8 @@ function selectTarget(hostId: string): void {
  * @returns {string} Human readable host kind description.
  */
 function hostKindLabel(host: Host): string {
-  if (host.kind === 'local') return 'Local Docker'
-  const endpoint = host.sshHost ? `${host.sshHost}${host.sshPort ? `:${host.sshPort}` : ''}` : 'SSH host'
+  if (host.kind === 'local') return t('hosts.cloneImage.localDocker')
+  const endpoint = host.sshHost ? `${host.sshHost}${host.sshPort ? `:${host.sshPort}` : ''}` : t('hosts.common.sshHost')
   return endpoint
 }
 
@@ -150,9 +153,9 @@ function hostKindLabel(host: Host): string {
  */
 function hostStatus(host: Host): string {
   const summary = app.summaries[host.id]
-  if (!summary) return 'Status not checked yet'
-  if (!summary.online) return summary.error ? `Offline - ${summary.error}` : 'Offline'
-  return summary.version ? `Online - Docker ${summary.version}` : 'Online'
+  if (!summary) return t('hosts.cloneImage.statusUnchecked')
+  if (!summary.online) return summary.error ? t('hosts.cloneImage.statusOfflineError', { error: summary.error }) : t('common.status.offline')
+  return summary.version ? t('hosts.cloneImage.statusOnlineVersion', { version: summary.version }) : t('common.status.online')
 }
 
 /**
@@ -164,12 +167,12 @@ async function cloneImage(): Promise<void> {
   if (!props.image || busy.value) return
   const destination = targetHost.value
   if (!destination) {
-    error.value = 'Select a destination host'
+    error.value = t('hosts.cloneImage.errors.noDestination')
     return
   }
   const reference = sourceReference.value.trim()
   if (!reference) {
-    error.value = 'This image has no reference that can be cloned'
+    error.value = t('hosts.cloneImage.errors.noReference')
     return
   }
   error.value = ''
@@ -193,7 +196,7 @@ async function cloneImage(): Promise<void> {
   <BaseModal
     :open="open"
     :title="title"
-    subtitle="Clone this image to another configured Docker host"
+    :subtitle="t('hosts.cloneImage.subtitle')"
     :icon="mdiContentDuplicate"
     width="max-w-xl"
     :dismissible="!busy"
@@ -205,12 +208,12 @@ async function cloneImage(): Promise<void> {
           <MdiIcon :path="mdiContentDuplicate" :size="20" />
         </div>
         <div class="min-w-0 flex-1">
-          <p class="label">Source</p>
+          <p class="label">{{ t('hosts.cloneImage.source') }}</p>
           <p class="truncate text-[13px] font-bold text-white">
-            {{ sourceHost?.name ?? 'Current host' }}
+            {{ sourceHost?.name ?? t('hosts.cloneImage.currentHost') }}
           </p>
           <p class="mono truncate text-[11.5px] text-slate-400" :title="image.id">
-            {{ image.tags[0] ?? `Untagged image ${image.shortId}` }}
+            {{ image.tags[0] ?? t('hosts.common.untaggedImage', { id: image.shortId }) }}
           </p>
         </div>
         <span class="pill">{{ image.size || '—' }}</span>
@@ -219,13 +222,13 @@ async function cloneImage(): Promise<void> {
       <div class="flex items-center gap-2 px-1 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-slate-500">
         <span class="h-px flex-1 bg-white/[0.07]" />
         <MdiIcon :path="mdiArrowRightThick" :size="14" />
-        <span>Clone to</span>
+        <span>{{ t('hosts.cloneImage.cloneTo') }}</span>
         <span class="h-px flex-1 bg-white/[0.07]" />
       </div>
 
       <section class="space-y-2">
         <div v-if="destinations.length === 0" class="glass-inset px-4 py-5 text-center text-xs text-slate-400">
-          No other Docker hosts are configured. Add another host first to clone images to it.
+          {{ t('hosts.cloneImage.noHosts') }}
         </div>
 
         <div v-else class="space-y-2">
@@ -244,7 +247,7 @@ async function cloneImage(): Promise<void> {
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="truncate text-[13px] font-bold text-white">{{ host.name }}</span>
-                <span class="pill pill-sm">{{ host.kind === 'local' ? 'local' : 'ssh' }}</span>
+                <span class="pill pill-sm">{{ host.kind === 'local' ? t('hosts.cloneImage.localTag') : t('hosts.cloneImage.sshTag') }}</span>
               </div>
               <p class="truncate text-[11.5px] text-slate-400">{{ hostKindLabel(host) }}</p>
               <p class="truncate text-[11px] text-slate-500">{{ hostStatus(host) }}</p>
@@ -260,8 +263,7 @@ async function cloneImage(): Promise<void> {
       </section>
 
       <p class="field-hint">
-        Uses <span class="mono">docker save</span> and <span class="mono">docker load</span> through a temporary archive. If
-        the destination already has this image id or any of its tags, the clone is skipped without transferring layers.
+        {{ t('hosts.cloneImage.hintUses') }} <span class="mono">docker save</span> {{ t('hosts.cloneImage.hintAnd') }} <span class="mono">docker load</span> {{ t('hosts.cloneImage.hintAfter') }}
       </p>
 
       <div
@@ -279,7 +281,7 @@ async function cloneImage(): Promise<void> {
           class="mt-0.5 flex-none"
         />
         <div class="min-w-0 space-y-0.5">
-          <p class="font-bold">{{ result.skipped ? 'Already present - skipped' : 'Clone complete' }}</p>
+          <p class="font-bold">{{ result.skipped ? t('hosts.cloneImage.resultSkipped') : t('hosts.cloneImage.resultDone') }}</p>
           <p class="break-words">{{ result.message }}</p>
         </div>
       </div>
@@ -295,7 +297,7 @@ async function cloneImage(): Promise<void> {
 
     <template #footer>
       <button class="btn" type="button" :disabled="busy" @click="emit('close')">
-        {{ result ? 'Close' : 'Cancel' }}
+        {{ result ? t('common.actions.close') : t('common.actions.cancel') }}
       </button>
       <button
         v-if="!result"
@@ -309,7 +311,7 @@ async function cloneImage(): Promise<void> {
           :size="16"
           :class="{ spin: busy }"
         />
-        {{ busy ? 'Cloning…' : 'Clone image' }}
+        {{ busy ? t('hosts.cloneImage.cloning') : t('hosts.cloneImage.submit') }}
       </button>
     </template>
   </BaseModal>

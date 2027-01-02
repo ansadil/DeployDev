@@ -12,9 +12,10 @@
  * @module components/hosts/ImagesPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T11:25:00Z
+ * @lastModified 2027-01-01T15:35:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:35:00Z | by AI Agent | Localized images panel labels, placeholders, dialogs, toasts and confirmations with vue-i18n catalog keys
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the image label before removing an image from a host
  *   - 2026-12-31T00:47:25Z | by Eng.Adel Agent | Added a Clone action and clone modal integration for copying images to another host
  *   - 2026-12-31T00:42:51Z | by Eng.Adel Agent | Added an In use label with container count on images that are referenced by containers
@@ -22,6 +23,7 @@
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created images panel with search, streamed pull and removal
  */
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiCheckCircleOutline,
   mdiContentDuplicate,
@@ -52,6 +54,7 @@ const props = defineProps<{ hostId: string }>()
 const app = useAppStore()
 const ui = useUiStore()
 const pullOp = useOperation()
+const { t } = useI18n()
 
 /** Raw image rows from Docker. */
 const rows = ref<Record<string, unknown>[]>([])
@@ -139,12 +142,17 @@ const filtered = computed(() => {
 const tagCount = computed(() => images.value.reduce((sum, img) => sum + img.tags.length, 0))
 
 /** Image list summary line. */
-const summary = computed(
-  () =>
-    `${images.value.length} image${images.value.length === 1 ? '' : 's'} · ${tagCount.value} tag${
-      tagCount.value === 1 ? '' : 's'
-    }`,
-)
+const summary = computed(() => {
+  const imagePart =
+    images.value.length === 1
+      ? t('hosts.images.summaryImageOne', { count: images.value.length })
+      : t('hosts.images.summaryImageMany', { count: images.value.length })
+  const tagPart =
+    tagCount.value === 1
+      ? t('hosts.images.summaryTagOne', { count: tagCount.value })
+      : t('hosts.images.summaryTagMany', { count: tagCount.value })
+  return `${imagePart} · ${tagPart}`
+})
 
 /** Image currently targeted by the tags modal. */
 const tagsImage = computed<DockerImage | null>(
@@ -166,7 +174,7 @@ const hasCloneTargets = computed(() => app.hosts.some((host) => host.id !== prop
  * @returns {string} First tag reference or an untagged placeholder.
  */
 function labelFor(img: DockerImage): string {
-  return img.tags[0] ?? `Untagged image ${img.shortId}`
+  return img.tags[0] ?? t('hosts.common.untaggedImage', { id: img.shortId })
 }
 
 /**
@@ -208,20 +216,20 @@ async function load(): Promise<void> {
 async function pull(): Promise<void> {
   const reference = pullRef.value.trim()
   if (!reference) {
-    ui.toast('Enter an image reference to pull', 'error')
+    ui.toast(t('hosts.images.errors.pullRequired'), 'error')
     return
   }
   const had = images.value.some((img) => img.tags.includes(reference))
-  await pullOp.run(`Pull · ${reference}`, 'docker pull', (opId, onChunk) =>
+  await pullOp.run(t('hosts.images.pullTitle', { reference }), 'docker pull', (opId, onChunk) =>
     api.pullImage(props.hostId, reference, opId, onChunk),
   )
   await load()
   const has = images.value.some((img) => img.tags.includes(reference))
   if (has && !had) {
-    ui.toast(`Pulled ${reference}`, 'success')
+    ui.toast(t('hosts.images.pulled', { reference }), 'success')
     pullRef.value = ''
   } else if (has) {
-    ui.toast(`${reference} is up to date`, 'success')
+    ui.toast(t('hosts.images.upToDate', { reference }), 'success')
   }
 }
 
@@ -288,15 +296,15 @@ async function importImage(): Promise<void> {
   if (archiveBusy.value) return
   try {
     const selected = await openDialog({
-      title: 'Import Docker image archive',
+      title: t('hosts.images.dialogs.importTitle'),
       multiple: false,
-      filters: [{ name: 'Docker image archives', extensions: ['tar', 'tar.gz', 'tgz'] }],
+      filters: [{ name: t('hosts.images.dialogs.importFilter'), extensions: ['tar', 'tar.gz', 'tgz'] }],
     })
     if (!selected || Array.isArray(selected)) return
     archiveBusy.value = 'import'
     const result = await api.importImage(props.hostId, selected)
     const first = result.split(/\r?\n/).find((line) => line.trim().length > 0)?.trim() ?? ''
-    ui.toast(first ? `Imported: ${first}` : 'Image archive imported', 'success')
+    ui.toast(first ? t('hosts.images.importedFirst', { line: first }) : t('hosts.images.imported'), 'success')
     await load()
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
@@ -319,14 +327,14 @@ async function exportImage(img: DockerImage): Promise<void> {
   const suggested = `${source.replace(/[^a-zA-Z0-9._-]+/g, '_')}.tar`
   try {
     const destination = await saveDialog({
-      title: 'Export Docker image archive',
+      title: t('hosts.images.dialogs.exportTitle'),
       defaultPath: suggested,
-      filters: [{ name: 'Docker image archive', extensions: ['tar'] }],
+      filters: [{ name: t('hosts.images.dialogs.exportFilter'), extensions: ['tar'] }],
     })
     if (!destination) return
     archiveBusy.value = img.id
     const result = await api.exportImage(props.hostId, source, destination)
-    ui.toast(result || `Exported ${source}`, 'success')
+    ui.toast(result || t('hosts.images.exported', { reference: source }), 'success')
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
   } finally {
@@ -343,19 +351,19 @@ async function exportImage(img: DockerImage): Promise<void> {
 async function remove(img: DockerImage): Promise<void> {
   const label = labelFor(img)
   const ok = await ui.confirm({
-    title: `Remove image "${label}"?`,
+    title: t('hosts.images.removeTitle', { label }),
     message:
       img.tags.length > 1
-        ? `All ${img.tags.length} tags for this image are removed and the image layers are deleted from this host. Containers created from it keep running until recreated.`
-        : 'The image layers are deleted from this host. Containers created from it keep running until recreated.',
-    confirmLabel: 'Remove image',
+        ? t('hosts.images.removeMessageMany', { count: img.tags.length })
+        : t('hosts.images.removeMessageOne'),
+    confirmLabel: t('hosts.images.removeConfirm'),
     requireText: label,
   })
   if (!ok) return
   busyId.value = img.id
   try {
     await api.removeImage(props.hostId, img.id, true)
-    ui.toast(`Removed ${label}`, 'success')
+    ui.toast(t('hosts.images.removed', { label }), 'success')
     await load()
   } catch (e: unknown) {
     ui.toast(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e), 'error')
@@ -372,16 +380,20 @@ onMounted(load)
     <div class="glass-soft flex flex-wrap items-center gap-2 p-3">
       <div class="relative min-w-[200px] flex-1">
         <MdiIcon :path="mdiMagnify" :size="17" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-        <input v-model="query" class="input pl-9" placeholder="Filter images by repository, tag, digest or id…" />
+        <input
+          v-model="query"
+          class="input pl-9"
+          :placeholder="t('hosts.images.filterPlaceholder')"
+        />
       </div>
       <span class="px-1 text-xs font-semibold text-slate-400">{{ summary }}</span>
       <button class="btn btn-sm" type="button" :disabled="loading" @click="load">
         <MdiIcon :path="mdiRefresh" :size="15" :class="{ spin: loading }" />
-        Refresh
+        {{ t('common.actions.refresh') }}
       </button>
-      <button class="btn btn-sm" type="button" :disabled="!!archiveBusy" title="Import a .tar image archive with docker load" @click="importImage">
+      <button class="btn btn-sm" type="button" :disabled="!!archiveBusy" :title="t('hosts.images.importTitle')" @click="importImage">
         <MdiIcon :path="archiveBusy === 'import' ? mdiRefresh : mdiImport" :size="15" :class="{ spin: archiveBusy === 'import' }" />
-        {{ archiveBusy === 'import' ? 'Importing…' : 'Import image' }}
+        {{ archiveBusy === 'import' ? t('hosts.images.importing') : t('hosts.images.import') }}
       </button>
     </div>
 
@@ -391,13 +403,13 @@ onMounted(load)
         <input
           v-model="pullRef"
           class="input mono min-w-[180px] flex-1"
-          placeholder="Pull from registry: nginx:alpine"
+          :placeholder="t('hosts.images.pullPlaceholder')"
           @keydown.enter="pull"
         />
       </div>
       <button class="btn btn-primary btn-sm" type="button" :disabled="pullOp.running.value" @click="pull">
         <MdiIcon :path="mdiDownload" :size="16" />
-        Pull image
+        {{ t('hosts.images.pull') }}
       </button>
     </div>
 
@@ -407,15 +419,15 @@ onMounted(load)
 
     <div v-if="loading" class="glass-soft flex items-center justify-center gap-2 py-12 text-sm text-slate-400">
       <MdiIcon :path="mdiRefresh" :size="18" class="spin" />
-      Loading images…
+      {{ t('hosts.images.loading') }}
     </div>
 
     <div v-else-if="filtered.length === 0" class="glass-soft flex flex-col items-center gap-2 py-12 text-center">
       <MdiIcon :path="mdiImageOutline" :size="30" class="text-slate-500" />
       <p class="text-sm font-semibold text-slate-300">
-        {{ images.length === 0 ? 'No images stored on this host' : 'No images match the filter' }}
+        {{ images.length === 0 ? t('hosts.images.emptyNone') : t('hosts.images.emptyFilter') }}
       </p>
-      <p class="text-xs text-slate-500">Pull an image, import an archive above or deploy a project that references one.</p>
+      <p class="text-xs text-slate-500">{{ t('hosts.images.emptyHint') }}</p>
     </div>
 
     <div v-else class="space-y-2">
@@ -430,18 +442,20 @@ onMounted(load)
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <p class="mono truncate text-sm font-bold text-white">
-              {{ img.tags[0] ?? `Untagged ${img.shortId}` }}
+              {{ img.tags[0] ?? t('hosts.images.untaggedShort', { id: img.shortId }) }}
             </p>
             <span
               v-if="inUseCount(img) > 0"
               class="pill pill-success pill-sm"
-              :title="`Used by ${inUseCount(img)} container${inUseCount(img) === 1 ? '' : 's'}`"
+              :title="inUseCount(img) === 1
+                ? t('hosts.images.usedByOne', { count: inUseCount(img) })
+                : t('hosts.images.usedByMany', { count: inUseCount(img) })"
             >
               <MdiIcon :path="mdiCheckCircleOutline" :size="11" />
-              In use · {{ inUseCount(img) }}
+              {{ t('hosts.images.inUseCount', { count: inUseCount(img) }) }}
             </span>
-            <span v-if="img.tags.length > 1" class="pill pill-accent pill-sm">{{ img.tags.length }} tags</span>
-            <span v-if="img.tags.length === 0" class="pill pill-warn pill-sm">untagged</span>
+            <span v-if="img.tags.length > 1" class="pill pill-accent pill-sm">{{ t('hosts.images.tagsCount', { count: img.tags.length }) }}</span>
+            <span v-if="img.tags.length === 0" class="pill pill-warn pill-sm">{{ t('hosts.images.untagged') }}</span>
           </div>
 
           <div v-if="img.tags.length" class="mt-1.5 flex flex-wrap gap-1.5">
@@ -453,8 +467,8 @@ onMounted(load)
 
           <p class="mono mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-500">
             <span>{{ img.shortId }}</span>
-            <span v-if="img.digest">· digest {{ img.digest.replace(/^sha256:/, '').slice(0, 16) }}…</span>
-            <span>· {{ img.created || 'unknown age' }}</span>
+            <span v-if="img.digest">{{ t('hosts.images.digest', { digest: img.digest.replace(/^sha256:/, '').slice(0, 16) }) }}</span>
+            <span>· {{ img.created || t('hosts.common.unknownAge') }}</span>
           </p>
         </div>
 
@@ -463,27 +477,27 @@ onMounted(load)
           <button
             class="btn btn-sm"
             type="button"
-            title="View, add, edit or remove tags"
+            :title="t('hosts.images.tagsTitle')"
             @click="openTags(img)"
           >
             <MdiIcon :path="mdiTagMultipleOutline" :size="15" />
-            Tags
+            {{ t('hosts.images.tags') }}
           </button>
           <button
             class="btn btn-sm"
             type="button"
             :disabled="!!archiveBusy || busyId === img.id || !hasCloneTargets"
-            :title="hasCloneTargets ? 'Clone this image to another Docker host, skipping if it already exists there' : 'Add another Docker host to clone images'"
+            :title="hasCloneTargets ? t('hosts.images.cloneTitle') : t('hosts.images.cloneNoTargets')"
             @click="openClone(img)"
           >
             <MdiIcon :path="mdiContentDuplicate" :size="15" />
-            Clone
+            {{ t('hosts.images.clone') }}
           </button>
           <button
             class="btn btn-sm"
             type="button"
             :disabled="!!archiveBusy"
-            :title="img.tags.length ? `Export ${img.tags[0]} as a .tar archive with docker save` : 'Export this untagged image as a .tar archive'"
+            :title="img.tags.length ? t('hosts.images.exportTitle', { tag: img.tags[0] }) : t('hosts.images.exportUntaggedTitle')"
             @click="exportImage(img)"
           >
             <MdiIcon
@@ -491,12 +505,12 @@ onMounted(load)
               :size="15"
               :class="{ spin: archiveBusy === img.id }"
             />
-            {{ archiveBusy === img.id ? 'Exporting…' : 'Export' }}
+            {{ archiveBusy === img.id ? t('hosts.images.exporting') : t('hosts.images.export') }}
           </button>
           <button
             class="btn btn-ghost btn-danger-ghost btn-icon btn-sm"
             type="button"
-            title="Remove image"
+            :title="t('hosts.images.removeButtonTitle')"
             :disabled="busyId === img.id || !!archiveBusy"
             @click="remove(img)"
           >

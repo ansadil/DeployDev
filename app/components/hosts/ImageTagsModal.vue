@@ -11,14 +11,16 @@
  * @module components/hosts/ImageTagsModal
  * @author Eng.Adel
  * @since 2026-12-31
- * @lastModified 2027-01-01T11:25:00Z
+ * @lastModified 2027-01-01T15:40:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:40:00Z | by AI Agent | Localized image tag modal labels, validation, confirmations and toasts
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the last image tag before removal deletes the image layers
  *   - 2026-12-31T00:42:51Z | by Eng.Adel Agent | Added an In use badge with container count when the image is referenced by containers
  *   - 2026-12-31T00:38:15Z | by Eng.Adel Agent | Created image tags modal with add, inline rename and remove tag actions
  */
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   mdiCheck,
   mdiCheckCircleOutline,
@@ -43,6 +45,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'close'): void; (e: 'changed'): void }>()
 
 const ui = useUiStore()
+const { t } = useI18n()
 
 /** New tag reference being typed in the add form. */
 const newTag = ref('')
@@ -57,8 +60,8 @@ const error = ref('')
 
 /** Title naming the image being managed. */
 const title = computed(() => {
-  if (!props.image) return 'Image tags'
-  return props.image.tags[0] ?? `Untagged image ${props.image.shortId}`
+  if (!props.image) return t('hosts.imageTags.title')
+  return props.image.tags[0] ?? t('hosts.common.untaggedImage', { id: props.image.shortId })
 })
 
 /**
@@ -102,8 +105,8 @@ watch(
  */
 function validateTag(value: string): string {
   const tag = value.trim()
-  if (!tag) throw new Error('Tag reference is required')
-  if (/\s/.test(tag)) throw new Error('Tag reference cannot contain spaces')
+  if (!tag) throw new Error(t('hosts.imageTags.errors.required'))
+  if (/\s/.test(tag)) throw new Error(t('hosts.imageTags.errors.spaces'))
   return tag
 }
 
@@ -123,13 +126,13 @@ async function addTag(): Promise<void> {
     return
   }
   if (props.image.tags.includes(tag)) {
-    error.value = `Tag "${tag}" already points at this image`
+    error.value = t('hosts.imageTags.errors.exists', { tag })
     return
   }
   busy.value = 'add'
   try {
     await api.tagImage(props.hostId, props.image.id, tag)
-    ui.toast(`Tagged image as ${tag}`, 'success')
+    ui.toast(t('hosts.imageTags.tagged', { tag }), 'success')
     newTag.value = ''
     emit('changed')
   } catch (e: unknown) {
@@ -185,13 +188,13 @@ async function saveEdit(): Promise<void> {
     return
   }
   if (props.image.tags.includes(next)) {
-    error.value = `Tag "${next}" already points at this image`
+    error.value = t('hosts.imageTags.errors.exists', { tag: next })
     return
   }
   busy.value = 'edit'
   try {
     await api.retagImage(props.hostId, editingTag.value, next)
-    ui.toast(`Retagged ${editingTag.value} → ${next}`, 'success')
+    ui.toast(t('hosts.imageTags.retagged', { from: editingTag.value, to: next }), 'success')
     cancelEdit()
     emit('changed')
   } catch (e: unknown) {
@@ -213,11 +216,9 @@ async function removeTag(tag: string): Promise<void> {
   if (!props.image || busy.value) return
   const last = props.image.tags.length <= 1
   const ok = await ui.confirm({
-    title: `Remove tag "${tag}"?`,
-    message: last
-      ? 'This is the last tag on the image, so Docker will delete the image layers from the host as well. Containers already created from it keep running until recreated.'
-      : 'This removes only this tag reference. Other tags and the image layers stay on the host.',
-    confirmLabel: 'Remove tag',
+    title: t('hosts.imageTags.removeTitle', { tag }),
+    message: last ? t('hosts.imageTags.removeMessageLast') : t('hosts.imageTags.removeMessageOther'),
+    confirmLabel: t('hosts.imageTags.removeConfirm'),
     ...(last ? { requireText: tag } : {}),
   })
   if (!ok) return
@@ -225,7 +226,7 @@ async function removeTag(tag: string): Promise<void> {
   busy.value = 'remove'
   try {
     await api.untagImage(props.hostId, tag)
-    ui.toast(`Removed tag ${tag}`, 'success')
+    ui.toast(t('hosts.imageTags.removed', { tag }), 'success')
     if (editingTag.value === tag) cancelEdit()
     emit('changed')
   } catch (e: unknown) {
@@ -242,7 +243,7 @@ async function removeTag(tag: string): Promise<void> {
   <BaseModal
     :open="open"
     :title="title"
-    subtitle="View and manage all tags pointing at this image"
+    :subtitle="t('hosts.imageTags.subtitle')"
     :icon="mdiTagMultipleOutline"
     width="max-w-2xl"
     :dismissible="!busy"
@@ -251,41 +252,41 @@ async function removeTag(tag: string): Promise<void> {
     <div v-if="image" class="space-y-4">
       <section class="glass-inset grid grid-cols-1 gap-3 px-4 py-3 md:grid-cols-3">
         <div class="min-w-0 md:col-span-2">
-          <p class="label">Image id</p>
+          <p class="label">{{ t('hosts.imageTags.fields.imageId') }}</p>
           <p class="mono truncate text-[12px] font-semibold text-slate-200" :title="image.id">{{ image.id }}</p>
         </div>
         <div>
-          <p class="label">Size</p>
+          <p class="label">{{ t('hosts.imageTags.fields.size') }}</p>
           <p class="text-[13px] font-bold text-white">{{ image.size || '—' }}</p>
         </div>
         <div>
-          <p class="label">Containers using it</p>
+          <p class="label">{{ t('hosts.imageTags.fields.containers') }}</p>
           <div class="flex flex-wrap items-center gap-1.5">
             <p class="text-[13px] font-bold text-white">{{ inUseCount(image) }}</p>
             <span v-if="inUseCount(image) > 0" class="pill pill-success pill-sm">
               <MdiIcon :path="mdiCheckCircleOutline" :size="11" />
-              In use
+              {{ t('hosts.common.inUse') }}
             </span>
           </div>
         </div>
         <div>
-          <p class="label">Created</p>
-          <p class="text-[12.5px] text-slate-300">{{ image.created || 'unknown' }}</p>
+          <p class="label">{{ t('hosts.imageTags.fields.created') }}</p>
+          <p class="text-[12.5px] text-slate-300">{{ image.created || t('common.status.unknown') }}</p>
         </div>
         <div class="min-w-0">
-          <p class="label">Digest</p>
+          <p class="label">{{ t('hosts.imageTags.fields.digest') }}</p>
           <p class="mono truncate text-[11.5px] text-slate-300" :title="image.digest">{{ image.digest || '—' }}</p>
         </div>
       </section>
 
       <section class="space-y-2">
         <div class="flex items-center justify-between px-0.5">
-          <p class="text-sm font-bold text-white">Tags</p>
-          <span class="text-[11.5px] text-slate-400">{{ image.tags.length }} tag{{ image.tags.length === 1 ? '' : 's' }}</span>
+          <p class="text-sm font-bold text-white">{{ t('hosts.imageTags.tagsTitle') }}</p>
+          <span class="text-[11.5px] text-slate-400">{{ t(image.tags.length === 1 ? 'hosts.imageTags.countOne' : 'hosts.imageTags.countMany', { count: image.tags.length }) }}</span>
         </div>
 
         <div v-if="image.tags.length === 0" class="glass-inset px-4 py-5 text-center text-xs text-slate-400">
-          This image has no tags. Add a tag below to reference it by name.
+          {{ t('hosts.imageTags.empty') }}
         </div>
 
         <article
@@ -306,11 +307,11 @@ async function removeTag(tag: string): Promise<void> {
             />
             <button class="btn btn-primary btn-sm" type="button" :disabled="busy === 'edit'" @click="saveEdit">
               <MdiIcon :path="mdiCheck" :size="14" />
-              {{ busy === 'edit' ? 'Saving…' : 'Save' }}
+              {{ busy === 'edit' ? t('hosts.imageTags.saving') : t('common.actions.save') }}
             </button>
             <button class="btn btn-ghost btn-sm" type="button" :disabled="busy === 'edit'" @click="cancelEdit">
               <MdiIcon :path="mdiClose" :size="14" />
-              Cancel
+              {{ t('common.actions.cancel') }}
             </button>
           </template>
           <template v-else>
@@ -320,28 +321,28 @@ async function removeTag(tag: string): Promise<void> {
               class="btn btn-ghost btn-sm"
               type="button"
               :disabled="!!busy"
-              title="Edit tag"
+              :title="t('hosts.imageTags.editTitle')"
               @click="startEdit(tag)"
             >
               <MdiIcon :path="mdiPencilOutline" :size="14" />
-              Edit
+              {{ t('common.actions.edit') }}
             </button>
             <button
               class="btn btn-ghost btn-danger-ghost btn-sm"
               type="button"
               :disabled="!!busy"
-              title="Remove tag"
+              :title="t('hosts.imageTags.removeButtonTitle')"
               @click="removeTag(tag)"
             >
               <MdiIcon :path="mdiDeleteOutline" :size="14" />
-              Remove
+              {{ t('common.actions.remove') }}
             </button>
           </template>
         </article>
       </section>
 
       <section class="glass-inset space-y-2 p-3.5">
-        <label class="label" for="image-new-tag">Add tag</label>
+        <label class="label" for="image-new-tag">{{ t('hosts.imageTags.addLabel') }}</label>
         <div class="flex flex-wrap items-center gap-2">
           <MdiIcon :path="mdiTagMultipleOutline" :size="16" class="flex-none text-slate-400" />
           <input
@@ -354,12 +355,12 @@ async function removeTag(tag: string): Promise<void> {
           />
           <button class="btn btn-primary btn-sm" type="button" :disabled="!!busy || !newTag.trim()" @click="addTag">
             <MdiIcon :path="mdiPlus" :size="14" />
-            {{ busy === 'add' ? 'Adding…' : 'Add tag' }}
+            {{ busy === 'add' ? t('hosts.imageTags.adding') : t('hosts.imageTags.addButton') }}
           </button>
         </div>
         <p class="field-hint">
-          Creates another reference to the same image layers. Use a full reference like
-          <span class="mono">registry:5000/app:version</span>; Docker defaults the tag to latest when omitted.
+          {{ t('hosts.imageTags.addHintBefore') }}
+          <span class="mono">registry:5000/app:version</span>{{ t('hosts.imageTags.addHintAfter') }}
         </p>
       </section>
 
@@ -373,7 +374,7 @@ async function removeTag(tag: string): Promise<void> {
     </div>
 
     <template #footer>
-      <button class="btn" type="button" :disabled="!!busy" @click="emit('close')">Close</button>
+      <button class="btn" type="button" :disabled="!!busy" @click="emit('close')">{{ t('common.actions.close') }}</button>
     </template>
   </BaseModal>
 </template>

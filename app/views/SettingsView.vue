@@ -11,9 +11,11 @@
  * @module views/SettingsView
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T11:15:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Made the settings unsaved-guard label follow the active language
+ *   - 2027-01-01T15:15:00Z | by AI Agent | Typed theme picker keys as AppTheme so selecting dark or light assigns a valid settings value
  *   - 2027-01-01T11:15:00Z | by AI Agent | Added live-preview interface language picker with save persistence and rollback, and localized all settings labels, hints and toasts
  *   - 2027-01-01T10:28:22Z | by AI Agent | Preserved dirty settings drafts when persisted settings reload or change externally
  *   - 2027-01-01T10:21:19Z | by AI Agent | Added dark and light theme picker with live preview, save persistence and discard rollback
@@ -67,13 +69,13 @@ const initialized = ref(false)
 /** Color themes available for the app shell. */
 const themes = computed(() => [
   {
-    key: 'dark',
+    key: 'dark' as const,
     label: t('settings.appearance.themeDark'),
     hint: t('settings.appearance.themeDarkHint'),
     icon: mdiWeatherNight,
   },
   {
-    key: 'light',
+    key: 'light' as const,
     label: t('settings.appearance.themeLight'),
     hint: t('settings.appearance.themeLightHint'),
     icon: mdiWhiteBalanceSunny,
@@ -219,7 +221,7 @@ async function save(): Promise<boolean> {
 
 useUnsavedGuard({
   id: 'app-settings',
-  label: t('settings.header.title'),
+  label: () => t('settings.header.title'),
   isDirty: () => dirty.value,
   save: () => save(),
 })

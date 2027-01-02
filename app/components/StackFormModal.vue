@@ -9,9 +9,10 @@
  * @module components/StackFormModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Made the stack form unsaved-guard label follow the active language
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized managed stack form strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-31T02:00:47Z | by AI Agent | Renamed app and project from DeplyDev to DeployDev
@@ -139,7 +140,7 @@ async function submit(): Promise<boolean> {
 
 /** Guard id used when closing this modal so only its draft is checked. */
 const guardId = useUnsavedGuard({
-  label: t('hosts.stackForm.guardLabel'),
+  label: () => t('hosts.stackForm.guardLabel'),
   isDirty: () => dirty.value,
   save: () => submit(),
 })

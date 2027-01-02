@@ -9,9 +9,10 @@
  * @module components/RunContainerModal
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Made the run container unsaved-guard label follow the active language
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized run container modal strings to Arabic and added RTL-safe layout classes
  *   - 2026-12-31T07:42:00Z | by AI Agent | Added unsaved-changes guard and save-or-stay prompt on modal close with save success reporting
  *   - 2026-12-30T10:20:00Z | by Eng.Adel Agent | Created run container modal with ports, env, volumes, network and command fields
@@ -132,7 +133,7 @@ async function submit(): Promise<boolean> {
 
 /** Guard id used when closing this modal so only its draft is checked. */
 const guardId = useUnsavedGuard({
-  label: t('hosts.runContainer.guardLabel'),
+  label: () => t('hosts.runContainer.guardLabel'),
   isDirty: () => dirty.value,
   save: () => submit(),
 })

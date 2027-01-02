@@ -9,9 +9,10 @@
  * @module components/projects/ProjectSettingsPanel
  * @author Eng.Adel
  * @since 2026-12-30
- * @lastModified 2027-01-01T08:00:00Z
+ * @lastModified 2027-01-01T15:26:00Z
  *
  * @changelog
+ *   - 2027-01-01T15:26:00Z | by AI Agent | Made the project settings unsaved-guard label follow the active language
  *   - 2027-01-01T08:00:00Z | by AI Agent | Localized ProjectSettingsPanel strings to Arabic and added RTL-safe layout classes
  *   - 2027-01-01T11:25:00Z | by AI Agent | Required typing the project name in the delete confirmation dialog
  *   - 2027-01-01T10:28:22Z | by AI Agent | Preserved dirty settings drafts when project refreshes or edits update updatedAt, syncing normalized values only after own save
@@ -142,7 +143,7 @@ async function save(): Promise<boolean> {
 
 useUnsavedGuard({
   id: `project-settings-${props.project.id}`,
-  label: t('projects.settings.guardLabel', { name: props.project.name }),
+  label: () => t('projects.settings.guardLabel', { name: props.project.name }),
   isDirty: () => !deleted.value && dirty.value,
   save: () => save(),
 })
